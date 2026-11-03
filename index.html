@@ -9828,6 +9828,220 @@ C.grandezas6 = m => {
   return '?';
 };
 
+/* =========================================================================
+   7º ANO — POLÍGONOS E CIRCUNFERÊNCIA (cálculo mental)
+   · partesCirc7  Partes da circunferência: centro, raio, diâmetro, corda, arco
+       N1 o que é a parte destacada · N2 qual segmento é raio/diâmetro/corda
+       N3 medidas de cabeça (maior corda, medida que não pode ser corda, OA = AB ÷ 2)
+   · diagPoli7    Diagonais dos polígonos
+       N1 diagonais de um vértice (desenhadas) / qual segmento é diagonal
+       N2 total de diagonais (desenhadas) / de um vértice, sem desenho
+       N3 regra n · (n − 3) ÷ 2 até 10 lados / quantos lados tem
+   · p7_poligono e p7_circ (versões de cálculo mental, substituem as antigas):
+       ângulos de polígonos regulares com a soma dada, ângulo externo, soma dos
+       ângulos; circunferência com π = 3 e π = 3,14 só com 1, 10, 100 e 20.
+   Conferência (C) por outro caminho: geometria das coordenadas, contagem de
+   pares de vértices, 180 − 360 ÷ n etc.
+========================================================================= */
+const RX7 = { cx: 180, cy: 170, R: 120 };
+const pc7 = ang => { const a = ang * Math.PI / 180; return [Math.round((RX7.cx + RX7.R * Math.cos(a)) * 10) / 10, Math.round((RX7.cy - RX7.R * Math.sin(a)) * 10) / 10]; };
+const ptD7 = (ang, k) => { const a = ang * Math.PI / 180; return [Math.round((RX7.cx + k * RX7.R * Math.cos(a)) * 10) / 10, Math.round((RX7.cy - k * RX7.R * Math.sin(a)) * 10) / 10]; };
+const dist7 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+const lbl7 = (p, txt, cor = '#111') => { const dx = p[0] - RX7.cx, dy = p[1] - RX7.cy, L = Math.hypot(dx, dy) || 1; return T(p[0] + dx / L * 20, p[1] + dy / L * 20 + 7, txt, { fs: 20, cor }); };
+const circBase7 = () => `<circle cx="${RX7.cx}" cy="${RX7.cy}" r="${RX7.R}" fill="#eff6ff" stroke="#1d4ed8" stroke-width="4"/><circle cx="${RX7.cx}" cy="${RX7.cy}" r="5" fill="#111"/>` + T(RX7.cx - 14, RX7.cy + 26, 'O', { fs: 20 });
+const seg7 = (p, q, cor = '#dc2626', w = 5) => `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${cor}" stroke-width="${w}" stroke-linecap="round"/>`;
+const pto7 = (p, cor = '#111') => `<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="${cor}"/>`;
+/* classifica um segmento pelas coordenadas (caminho independente) */
+function tipoSeg7(P, Q){
+  const O = [RX7.cx, RX7.cy], tol = 1.5;
+  const naC = p => Math.abs(dist7(p, O) - RX7.R) < tol, noO = p => dist7(p, O) < tol;
+  if((noO(P) && naC(Q)) || (noO(Q) && naC(P))) return 'raio';
+  if(naC(P) && naC(Q)){ const M = [(P[0] + Q[0]) / 2, (P[1] + Q[1]) / 2]; return dist7(M, O) < tol ? 'diâmetro' : 'corda'; }
+  return 'outro';
+}
+const NOME_PC7 = { raio: 'Raio', 'diâmetro': 'Diâmetro', corda: 'Corda', arco: 'Arco' };
+const ERRO_PC7 = { raio: 'o raio vai do centro O até a circunferência', 'diâmetro': 'o diâmetro liga dois pontos da circunferência passando pelo centro', corda: 'a corda liga dois pontos da circunferência sem precisar passar pelo centro', arco: 'o arco é um pedaço da própria curva, não um segmento reto' };
+
+G.partesCirc7 = n => {
+  if(n === 1){
+    const tipo = pick(['raio', 'diâmetro', 'corda', 'arco']), a = rnd(0, 35) * 10;
+    let o = circBase7(), meta;
+    if(tipo === 'arco'){
+      const span = pick([60, 80, 100, 120]), P = pc7(a), Q = pc7(a + span), larc = 0;
+      o += `<path d="M ${P[0]} ${P[1]} A ${RX7.R} ${RX7.R} 0 ${larc} 0 ${Q[0]} ${Q[1]}" fill="none" stroke="#dc2626" stroke-width="9" stroke-linecap="round"/>` + pto7(P, '#dc2626') + pto7(Q, '#dc2626');
+      meta = { arco: true, P, Q };
+    } else {
+      let P, Q;
+      if(tipo === 'raio'){ P = [RX7.cx, RX7.cy]; Q = pc7(a); }
+      else if(tipo === 'diâmetro'){ P = pc7(a); Q = pc7(a + 180); }
+      else { const span = pick([70, 90, 110, 130]); P = pc7(a); Q = pc7(a + span); }
+      o += seg7(P, Q) + pto7(P, '#dc2626') + pto7(Q, '#dc2626');
+      meta = { arco: false, P, Q };
+    }
+    const itens = shuffle(['raio', 'diâmetro', 'corda', 'arco']);
+    return { options: itens.map(t => NOME_PC7[t]), correct: itens.indexOf(tipo), erros: itens.map(t => t === tipo ? null : ERRO_PC7[t]), answer: NOME_PC7[tipo],
+      text: 'O que é a parte destacada em vermelho?', image: svgURI(SVG(360, 340, o)), meta, chave: `pc1${tipo}${a}` };
+  }
+  if(n === 2){
+    const alvo = pick(['raio', 'diâmetro', 'corda']), th = rnd(0, 35) * 10;
+    const L = shuffle(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
+    const O = [RX7.cx, RX7.cy];
+    const segs = [
+      { k: 'raio', P: O, Q: pc7(th + 75), nome: 'O' + L[0] },
+      { k: 'diâmetro', P: pc7(th), Q: pc7(th + 180), nome: L[1] + L[2] },
+      { k: 'corda', P: pc7(th + 215), Q: pc7(th + 305), nome: L[3] + L[4] },
+      { k: 'curto', P: O, Q: ptD7(th + 132, 0.55), nome: 'O' + L[5] }];
+    let o = circBase7();
+    segs.forEach(s => { o += seg7(s.P, s.Q, '#334155', 4) + pto7(s.Q); if(s.P !== O) o += pto7(s.P); });
+    o += lbl7(segs[0].Q, L[0]) + lbl7(segs[1].P, L[1]) + lbl7(segs[1].Q, L[2]) + lbl7(segs[2].P, L[3]) + lbl7(segs[2].Q, L[4]);
+    const F = segs[3].Q; o += T(F[0] + 16, F[1] - 8, L[5], { fs: 20 });
+    const erroDe = s => s.k === 'raio' ? `${s.nome} é um raio (vai do centro até a circunferência)` : s.k === 'diâmetro' ? `${s.nome} é o diâmetro (passa pelo centro)` : s.k === 'corda' ? `${s.nome} é uma corda (não passa pelo centro)` : `${s.nome} sai do centro mas não chega na circunferência: não é raio`;
+    const emb = shuffle(segs);
+    const ic = emb.findIndex(s => s.k === alvo);
+    const txt = alvo === 'raio' ? 'Qual segmento é um RAIO?' : alvo === 'diâmetro' ? 'Qual segmento é o DIÂMETRO?' : 'Qual segmento é uma CORDA que NÃO passa pelo centro?';
+    return { options: emb.map(s => s.nome), correct: ic, erros: emb.map((s, i) => i === ic ? null : erroDe(s)), answer: emb[ic].nome,
+      text: txt, image: svgURI(SVG(360, 340, o)), meta: { alvo, segs: emb.map(s => ({ nome: s.nome, P: s.P, Q: s.Q })) }, chave: `pc2${alvo}${th}${L.join('')}` };
+  }
+  const modo = pick(['maior', 'nao', 'metade', 'ponto']);
+  if(modo === 'maior'){
+    const r = rnd(3, 15), d = 2 * r;
+    const aa = alt8(nv8(d, ' cm'), [{ t: r + ' cm', v: r, erro: 'deu o raio: a maior corda é o diâmetro' }, { t: 4 * r + ' cm', v: 4 * r, erro: 'dobrou duas vezes' }, { t: (r + 2) + ' cm', v: r + 2, erro: 'a maior corda é o diâmetro = 2 × raio' }, { t: (d + 2) + ' cm', v: d + 2, erro: 'nenhuma corda passa do diâmetro' }], viz8(d, ' cm', 2));
+    return { ...aa, text: `O raio de uma circunferência mede ${r} cm. Qual é a MAIOR corda que ela pode ter?`, meta: { modo, r }, chave: `pc3m${r}` };
+  }
+  if(modo === 'nao'){
+    const r = rnd(4, 12), d = 2 * r;
+    const certa = d + rnd(1, 4);
+    const pode = shuffle([...new Set([r, d, d - 1, d - 2, r + 1, r - 1, 3].filter(v => v > 0 && v <= d))]).slice(0, 3);
+    if(pode.length < 3) return G.partesCirc7(n);
+    const aa = alt8(nv8(certa, ' cm'), pode.map(v => ({ t: v + ' cm', v, erro: `${v} cm pode ser corda: a corda vai até o diâmetro (2 × ${r} = ${d} cm)` })));
+    return { ...aa, text: `O raio de uma circunferência mede ${r} cm. Qual destas medidas NÃO pode ser o tamanho de uma corda dela?`, meta: { modo, r, ops: aa.options }, chave: `pc3n${r}-${certa}` };
+  }
+  if(modo === 'metade'){
+    const d = rnd(3, 15) * 2, L = pick([['A', 'B'], ['M', 'N'], ['P', 'Q']]);
+    const aa = alt8(nv8(d / 2, ' cm'), [{ t: d + ' cm', v: d, erro: `${L[0]}${L[1]} é o diâmetro; O${L[0]} é o raio (metade)` }, { t: 2 * d + ' cm', v: 2 * d, erro: 'dobrou em vez de dividir' }, { t: (d / 2 + 1) + ' cm', v: d / 2 + 1, erro: 'errou a metade' }, { t: (d / 2 - 1) + ' cm', v: d / 2 - 1, erro: 'errou a metade' }]);
+    return { ...aa, text: `${L[0]}${L[1]} é um diâmetro de uma circunferência de centro O e mede ${d} cm. Quanto mede O${L[0]}?`, meta: { modo, d }, chave: `pc3h${d}${L[0]}` };
+  }
+  const r = rnd(3, 15);
+  const aa = alt8(nv8(2 * r, ' cm'), [{ t: r + ' cm', v: r, erro: 'deu o raio (a distância até o centro)' }, { t: 3 * r + ' cm', v: 3 * r, erro: 'multiplicou por 3' }, { t: (r + 2) + ' cm', v: r + 2, erro: 'diâmetro = 2 × raio' }, { t: 4 * r + ' cm', v: 4 * r, erro: 'dobrou duas vezes' }]);
+  return { ...aa, text: `Um ponto P da circunferência está a ${r} cm do centro O. Quanto mede o diâmetro dessa circunferência?`, meta: { modo, r }, chave: `pc3p${r}` };
+};
+C.partesCirc7 = m => {
+  if(m.arco !== undefined) return m.arco ? 'Arco' : NOME_PC7[tipoSeg7(m.P, m.Q)];
+  if(m.segs){ const want = m.alvo; const s = m.segs.find(x => tipoSeg7(x.P, x.Q) === want); return s ? s.nome : '?'; }
+  if(m.modo === 'maior' || m.modo === 'ponto') return nD(m.r + m.r) + ' cm';
+  if(m.modo === 'metade') return nD(m.d / 2) + ' cm';
+  if(m.modo === 'nao') return m.ops.find(o => parseInt(o, 10) > m.r * 2);
+  return '?';
+};
+
+/* ---------------- polígono regular desenhado ---------------- */
+const POLI7 = { 3: 'triângulo', 4: 'quadrilátero', 5: 'pentágono', 6: 'hexágono', 7: 'heptágono', 8: 'octógono', 9: 'eneágono', 10: 'decágono', 12: 'dodecágono' };
+function poliPts7(n, cx = 180, cy = 165, R = 120){
+  const a0 = n % 2 ? 90 : 90 + 180 / n;
+  return Array.from({ length: n }, (_, i) => { const a = (a0 + i * 360 / n) * Math.PI / 180; return [Math.round((cx + R * Math.cos(a)) * 10) / 10, Math.round((cy - R * Math.sin(a)) * 10) / 10]; });
+}
+function poliSVG7(n, opts = {}){
+  const pts = poliPts7(n), cx = 180, cy = 165;
+  let o = `<polygon points="${pts.map(p => p.join(',')).join(' ')}" fill="#fef9c3" stroke="#1e293b" stroke-width="4" stroke-linejoin="round"/>`;
+  (opts.diags || []).forEach(([i, j]) => { o += `<line x1="${pts[i][0]}" y1="${pts[i][1]}" x2="${pts[j][0]}" y2="${pts[j][1]}" stroke="#dc2626" stroke-width="3" stroke-dasharray="${opts.trac ? '7,5' : ''}"/>`; });
+  pts.forEach((p, i) => { o += `<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="#111"/>`; if(opts.letras){ const dx = p[0] - cx, dy = p[1] - cy, L = Math.hypot(dx, dy); o += T(p[0] + dx / L * 20, p[1] + dy / L * 20 + 7, String.fromCharCode(65 + i), { fs: 20, cor: i === opts.real ? '#dc2626' : '#111' }); } });
+  return svgURI(SVG(360, 330, o));
+}
+const vizinhos7 = (n, i, j) => (Math.abs(i - j) % n === 1) || (Math.abs(i - j) === n - 1);
+const contaDiag7 = n => { let c = 0; for(let i = 0; i < n; i++) for(let j = i + 1; j < n; j++) if(!vizinhos7(n, i, j)) c++; return c; };
+const nomeLado7 = (i, j) => String.fromCharCode(65 + Math.min(i, j)) + String.fromCharCode(65 + Math.max(i, j));
+
+G.diagPoli7 = n => {
+  if(n === 1){
+    if(Math.random() < 0.5){
+      const k = rnd(4, 8), d = k - 3;
+      const diags = []; for(let j = 2; j <= k - 2; j++) diags.push([0, j]);
+      const aa = alt8(nv8(d), [{ t: String(k - 1), v: k - 1, erro: 'contou também os 2 lados que saem de A' }, { t: String(k), v: k, erro: 'contou todos os vértices' }, { t: String(k - 2), v: k - 2, erro: 'contou um lado junto' }, { t: String(d + 2), v: d + 2, erro: 'errou a contagem' }]);
+      return { ...aa, text: `Quantas diagonais saem do vértice A deste ${POLI7[k]}? (estão tracejadas em vermelho)`, image: poliSVG7(k, { letras: true, diags, trac: true, real: 0 }), meta: { modo: 'um', k }, chave: `dg1u${k}` };
+    }
+    const k = pick([5, 6]);
+    const pares = []; for(let i = 0; i < k; i++) for(let j = i + 1; j < k; j++) pares.push([i, j]);
+    const diag = pick(pares.filter(([i, j]) => !vizinhos7(k, i, j)));
+    const lados = shuffle(pares.filter(([i, j]) => vizinhos7(k, i, j))).slice(0, 3);
+    const itens = shuffle([[diag, null], ...lados.map(p => [p, `${nomeLado7(...p)} é um lado (liga dois vértices vizinhos)`])]);
+    return { options: itens.map(x => nomeLado7(...x[0])), correct: itens.findIndex(x => x[1] === null), erros: itens.map(x => x[1]), answer: nomeLado7(...diag),
+      text: `Qual destes segmentos é uma DIAGONAL do ${POLI7[k]}? (diagonal liga dois vértices que NÃO são vizinhos)`, image: poliSVG7(k, { letras: true }), meta: { modo: 'qual', k, ops: itens.map(x => nomeLado7(...x[0])) }, chave: `dg1q${k}${nomeLado7(...diag)}` };
+  }
+  if(n === 2){
+    if(Math.random() < 0.6){
+      const k = rnd(4, 6), d = k * (k - 3) / 2;
+      const diags = []; for(let i = 0; i < k; i++) for(let j = i + 1; j < k; j++) if(!vizinhos7(k, i, j)) diags.push([i, j]);
+      const aa = alt8(nv8(d), [{ t: String(k * (k - 3)), v: k * (k - 3), erro: 'contou cada diagonal duas vezes' }, { t: String(k * (k - 1) / 2), v: k * (k - 1) / 2, erro: 'contou os lados junto' }, { t: String(k - 3), v: k - 3, erro: 'contou só as de um vértice' }, { t: String(d + 1), v: d + 1, erro: 'errou a contagem' }, { t: String(d - 1), v: d - 1, erro: 'errou a contagem' }]);
+      return { ...aa, text: `Quantas diagonais tem este ${POLI7[k]}? (todas estão desenhadas em vermelho)`, image: poliSVG7(k, { diags }), meta: { modo: 'total', k }, chave: `dg2t${k}` };
+    }
+    const k = rnd(7, 10), d = k - 3;
+    const aa = alt8(nv8(d), [{ t: String(k - 1), v: k - 1, erro: 'contou também os 2 lados' }, { t: String(k), v: k, erro: 'contou todos os vértices' }, { t: String(k - 2), v: k - 2, erro: 'tirou só um vizinho' }, { t: String(d - 1), v: d - 1, erro: 'tirou vértices demais' }]);
+    return { ...aa, text: `De cada vértice de um ${POLI7[k]} (${k} lados) saem quantas diagonais? (não vale ir para ele mesmo nem para os 2 vizinhos)`, meta: { modo: 'umTxt', k }, chave: `dg2u${k}` };
+  }
+  if(Math.random() < 0.65){
+    const k = rnd(5, 10), d = k * (k - 3) / 2;
+    const aa = alt8(nv8(d), [{ t: String(k * (k - 3)), v: k * (k - 3), erro: 'esqueceu de dividir por 2 (cada diagonal foi contada duas vezes)' }, { t: String(k - 3), v: k - 3, erro: 'contou só as de um vértice' }, { t: String(k * (k - 1) / 2), v: k * (k - 1) / 2, erro: 'contou os lados junto' }, { t: String(d + k), v: d + k, erro: 'somou os lados' }], viz8(d, '', 1));
+    return { ...aa, text: `Quantas diagonais tem um ${POLI7[k]} (${k} lados)? (de cada vértice saem ${k} − 3; cada diagonal liga 2 vértices, então divida por 2)`, meta: { modo: 'regra', k }, chave: `dg3r${k}` };
+  }
+  const k = rnd(4, 8), d = k * (k - 3) / 2;
+  const aa = alt8(nv8(k), [{ t: String(d), v: d, erro: 'repetiu o número de diagonais' }, { t: String(k + 1), v: k + 1, erro: `um polígono de ${k + 1} lados tem ${(k + 1) * (k - 2) / 2} diagonais` }, { t: String(k - 1), v: k - 1, erro: `um polígono de ${k - 1} lados tem ${(k - 1) * (k - 4) / 2} diagonais` }, { t: String(k + 2), v: k + 2, erro: 'errou a conta das diagonais' }]);
+  return { ...aa, text: `Um polígono tem ${d} diagonais. Quantos lados ele tem? (teste: lados × (lados − 3) ÷ 2)`, meta: { modo: 'volta', d }, chave: `dg3v${d}` };
+};
+C.diagPoli7 = m => {
+  if(m.modo === 'um' || m.modo === 'umTxt'){ let c = 0; for(let j = 1; j < m.k; j++) if(!vizinhos7(m.k, 0, j)) c++; return String(c); }
+  if(m.modo === 'qual') return m.ops.find(s => { const i = s.charCodeAt(0) - 65, j = s.charCodeAt(1) - 65; return !vizinhos7(m.k, i, j); });
+  if(m.modo === 'total' || m.modo === 'regra') return String(contaDiag7(m.k));
+  if(m.modo === 'volta'){ for(let k = 4; k <= 20; k++) if(contaDiag7(k) === m.d) return String(k); }
+  return '?';
+};
+
+/* ---------------- ângulos de polígonos regulares (cálculo mental) ---------------- */
+G.p7_poligono = n => {
+  if(n === 1){
+    const k = pick([3, 4]), ang = k === 3 ? 60 : 90, nome = k === 3 ? 'triângulo equilátero' : 'quadrado', soma = (k - 2) * 180;
+    const aa = alt8(nv8(ang, '°'), [{ t: soma + '°', v: soma, erro: 'deu a soma de todos os ângulos' }, { t: (k === 3 ? 90 : 60) + '°', v: k === 3 ? 90 : 60, erro: 'confundiu com o ângulo de outro polígono' }, { t: (180 - ang) + '°', v: 180 - ang, erro: 'calculou o ângulo externo' }, { t: (ang / 2) + '°', v: ang / 2, erro: 'dividiu por 2' }, { t: '180°', v: 180, erro: 'usou a soma do triângulo' }]);
+    return { ...aa, text: `A soma dos ângulos internos de um ${nome} é ${soma}°. Quanto mede CADA ângulo interno?`, image: poliSVG7(k), meta: { modo: 'cada', k }, chave: `pg1${k}` };
+  }
+  if(n === 2){
+    const k = pick([4, 5, 6, 12]), soma = (k - 2) * 180, ang = soma / k;
+    const nomeR = { 3: 'triângulo equilátero', 4: 'quadrado' }[k] || POLI7[k] + ' regular';
+    const aa = alt8(nv8(ang, '°'), [{ t: soma + '°', v: soma, erro: 'não dividiu a soma pelo número de ângulos' }, { t: (180 - ang) + '°', v: 180 - ang, erro: 'calculou o ângulo externo' }, { t: nD(soma / (k - 1)) + '°', v: soma / (k - 1), erro: 'dividiu por um ângulo a menos' }, { t: (ang + 10) + '°', v: ang + 10, erro: 'errou a divisão' }, { t: (ang - 10) + '°', v: ang - 10, erro: 'errou a divisão' }].filter(e => Number.isInteger(e.v)));
+    return { ...aa, text: `A soma dos ângulos internos de um ${nomeR} é ${soma}°. Quanto mede CADA ângulo interno? (são ${k} ângulos iguais)`, image: k <= 8 ? poliSVG7(k) : undefined, meta: { modo: 'cada', k }, chave: `pg2${k}` };
+  }
+  if(Math.random() < 0.55){
+    const k = rnd(4, 8), soma = (k - 2) * 180;
+    const aa = alt8(nv8(soma, '°'), [{ t: k * 180 + '°', v: k * 180, erro: 'multiplicou pelo número de lados (é lados − 2)' }, { t: (k - 1) * 180 + '°', v: (k - 1) * 180, erro: 'tirou só 1 do número de lados' }, { t: '360°', v: 360, erro: 'usou a soma do quadrilátero' }, { t: (soma + 180) + '°', v: soma + 180, erro: 'errou a conta' }, { t: (soma - 180) + '°', v: soma - 180, erro: 'errou a conta' }]);
+    return { ...aa, text: `Qual é a soma dos ângulos internos de um ${POLI7[k]} (${k} lados)? (soma = (lados − 2) × 180°)`, meta: { modo: 'soma', k }, chave: `pg3s${k}` };
+  }
+  const k = pick([3, 4, 5, 6, 8, 9, 10, 12]), ext = 360 / k;
+  const aa = alt8(nv8(ext, '°'), [{ t: (180 - ext) + '°', v: 180 - ext, erro: 'calculou o ângulo interno' }, { t: nD(180 / k) + '°', v: 180 / k, erro: 'dividiu 180° em vez de 360°' }, { t: '360°', v: 360, erro: 'não dividiu' }, { t: (ext + 10) + '°', v: ext + 10, erro: 'errou a divisão' }, { t: (ext - 5) + '°', v: ext - 5, erro: 'errou a divisão' }].filter(e => e.v > 0));
+  return { ...aa, text: `Num ${POLI7[k]} regular, os ângulos EXTERNOS somam 360° e são todos iguais. Quanto mede cada um? (são ${k})`, meta: { modo: 'ext', k }, chave: `pg3e${k}` };
+};
+C.p7_poligono = m => m.modo === 'cada' ? nD(180 - 360 / m.k) + '°' : m.modo === 'soma' ? nD(180 * m.k - 360) + '°' : nD(180 - (180 - 360 / m.k)) + '°';
+
+/* ---------------- circunferência e π (cálculo mental) ---------------- */
+G.p7_circ = n => {
+  if(n === 1){
+    const d = pick([2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 20, 30, 50]), c = 3 * d;
+    const aa = alt8(nv8(c, ' cm'), [{ t: 2 * d + ' cm', v: 2 * d, erro: 'multiplicou por 2 em vez de 3' }, { t: (d + 3) + ' cm', v: d + 3, erro: 'somou 3 em vez de multiplicar' }, { t: 6 * d + ' cm', v: 6 * d, erro: 'usou o diâmetro como se fosse raio' }, { t: nD(1.5 * d) + ' cm', v: 1.5 * d, erro: 'usou o raio no lugar do diâmetro' }]);
+    return { ...aa, text: `Use π = 3. Uma roda tem ${d} cm de diâmetro. Qual o comprimento da circunferência? (comprimento = π × diâmetro)`, meta: { modo: 'd3', d }, chave: `ci1${d}` };
+  }
+  if(n === 2){
+    const r = rnd(2, 10), c = 6 * r;
+    const aa = alt8(nv8(c, ' cm'), [{ t: 3 * r + ' cm', v: 3 * r, erro: 'esqueceu o 2 (usou o raio como diâmetro)' }, { t: 12 * r + ' cm', v: 12 * r, erro: 'dobrou duas vezes' }, { t: (r + 6) + ' cm', v: r + 6, erro: 'somou em vez de multiplicar' }, { t: 2 * r + ' cm', v: 2 * r, erro: 'deu o diâmetro' }]);
+    return { ...aa, text: `Use π = 3. Uma tampa tem ${r} cm de RAIO. Qual o comprimento da circunferência? (comprimento = 2 × π × raio)`, meta: { modo: 'r3', r }, chave: `ci2${r}` };
+  }
+  if(Math.random() < 0.5){
+    const d = pick([1, 10, 100]), c100 = 314 * d;
+    const aa = alt8(nv8(c100 / 100, ' cm'), [{ t: nD(c100 / 1000) + ' cm', v: c100 / 1000, erro: 'errou a vírgula' }, { t: nD(c100 / 10) + ' cm', v: c100 / 10, erro: 'errou a vírgula' }, { t: nD(3 * d) + ' cm', v: 3 * d, erro: 'usou π = 3 (aqui é 3,14)' }, { t: nD(d + 3.14) + ' cm', v: d + 3.14, erro: 'somou em vez de multiplicar' }]);
+    return { ...aa, text: `Use π = 3,14. Uma roda tem ${d} cm de diâmetro. Qual o comprimento da circunferência? (comprimento = π × diâmetro)`, meta: { modo: 'd314', d }, chave: `ci3d${d}` };
+  }
+  const d = pick([1, 10, 20, 100]), c = 314 * d / 100;
+  const aa = alt8(nv8(d, ' cm'), [{ t: nD(d / 2) + ' cm', v: d / 2, erro: 'deu o raio' }, { t: nD(2 * d) + ' cm', v: 2 * d, erro: 'dobrou o diâmetro' }, { t: nD(d * 10) + ' cm', v: d * 10, erro: 'errou a vírgula' }, { t: nD(c) + ' cm', v: c, erro: 'repetiu o comprimento' }].filter(e => e.v !== d));
+  return { ...aa, text: `Use π = 3,14. Uma circunferência mede ${nD(c)} cm. Qual é o diâmetro? (diâmetro = comprimento ÷ π)`, meta: { modo: 'volta', c100: 314 * d }, chave: `ci3v${d}` };
+};
+C.p7_circ = m => m.modo === 'd3' ? nD(m.d + m.d + m.d) + ' cm' : m.modo === 'r3' ? nD(3 * (m.r + m.r)) + ' cm' : m.modo === 'd314' ? nD(m.d * 314 / 100) + ' cm' : nD(m.c100 / 314) + ' cm';
+
 
 /* =========================================================================
    CATÁLOGO DA TRILHA (ordem = ordem de subida)
@@ -10642,6 +10856,37 @@ DICA.abreAng6 = m => m.graus ? `Ponha o 0 do transferidor no lado azul e vá abr
     aulas: 'Some o tempo de todas as aulas e o intervalo, e conte a partir da hora em que começa.',
     lajotas: 'Veja quantas lajotas cabem em cada lado (1 m = 100 cm) e multiplique as duas quantidades.',
   })[m.k] || 'Passe tudo para a mesma unidade antes de fazer a conta.';
+})();
+
+/* =========================================================================
+   7º ANO — registra as atividades de polígonos e circunferência
+   · partesCirc7 entra logo ANTES de circunf7; diagPoli7 logo ANTES de p7_poligono.
+   · p7_poligono e p7_circ passam a usar os geradores de cálculo mental (t2n_geo7)
+     no lugar dos antigos (mesmo id: o progresso dos alunos continua valendo).
+   Só acrescenta; os índices são renumerados (o progresso é por id).
+========================================================================= */
+(function(){
+  const insereAntes = (d, antesDe) => {
+    if(POR_ID[d.id] || typeof G[d.id] !== 'function') return;
+    const pos = CAT.findIndex(x => x.id === antesDe);
+    CAT.splice(pos < 0 ? CAT.length : pos, 0, d);
+    d.anoOrig = d.ano; d.prov = false; POR_ID[d.id] = d;
+    TYPE_LABELS[d.id] = `${d.ano}º · ${d.nome}`; TYPE_TIME_FACTOR[d.id] = d.t;
+  };
+  insereAntes({ id: 'partesCirc7', ano: 7, un: 'Geometria', bncc: 'EF07MA22', nome: 'Partes da circunferência: raio, diâmetro, corda e arco', t: 1.4 }, 'circunf7');
+  insereAntes({ id: 'diagPoli7', ano: 7, un: 'Geometria', bncc: 'EF07MA27', nome: 'Diagonais dos polígonos', t: 1.4 }, 'p7_poligono');
+  CAT.forEach((x, i) => { x.i = i; x.ordem = i; });
+  [['p7_poligono', 1.4], ['p7_circ', 1.4]].forEach(([id, t]) => {
+    const d = POR_ID[id]; if(!d || typeof G[id] !== 'function') return;
+    d.prov = false; delete d.tipo; delete d.niv; d.t = t;
+    TYPE_LABELS[id] = `${d.ano}º · ${d.nome}`; TYPE_TIME_FACTOR[id] = t;
+  });
+  DICA.partesCirc7 = m => m.arco !== undefined || m.segs ? 'Raio: do centro até a curva. Diâmetro: atravessa passando pelo centro. Corda: liga dois pontos da curva. Arco: um pedaço da curva.'
+    : m.modo === 'nao' ? 'A maior corda é o diâmetro (2 × raio). Nenhuma corda pode ser maior que ele.' : m.modo === 'metade' ? 'O raio é a metade do diâmetro.' : 'Diâmetro = 2 × raio. A maior corda é o diâmetro.';
+  DICA.diagPoli7 = m => m.modo === 'qual' ? 'Lado liga vértices vizinhos. Diagonal liga vértices que NÃO são vizinhos.'
+    : m.modo === 'regra' || m.modo === 'volta' ? 'De cada vértice saem (lados − 3) diagonais. Multiplique pelos lados e divida por 2.' : 'De um vértice não sai diagonal para ele mesmo nem para os 2 vizinhos: lados − 3.';
+  DICA.p7_poligono = m => m.modo === 'cada' ? 'Divida a soma pelo número de ângulos (todos são iguais).' : m.modo === 'soma' ? 'Tire 2 do número de lados e multiplique por 180°.' : 'Divida 360° pelo número de lados.';
+  DICA.p7_circ = m => m.modo === 'r3' ? 'Diâmetro = 2 × raio. Depois multiplique por π.' : m.modo === 'volta' ? 'Divida o comprimento por 3,14. Dica: 31,4 ÷ 3,14 = 10.' : 'Multiplique o diâmetro por π. Com 3,14: × 10 anda a vírgula uma casa.';
 })();
 
 
@@ -13767,7 +14012,8 @@ const TEMAS = {
   potencias: ['² Potências e raízes', 'p6_potencia p6_expr pot8 raiz8 pot9 cient9 irrac9'],
   algebra: ['🔤 Álgebra e equações', 'padrao saltos p3_termo igualdade3 igualdade4 p5_termo fluxograma6 balanca6 p7_balanca p7_valorNum p7_traduzir p7_seq equivExpr7 p7_equacao seq8 alg8 retaEq8 sistema8 eq2_8 prodNot9 fator9 eq2g9 funcao9'],
   angulos: ['📐 Ângulos e retas', 'anguloReto4 pontoReta4 tiposAng6 abreAng6 transferidor giro6 paralPerp6 p7_ang p7_paral p7_triang p7_poligono geo8 paral9 circ9'],
-  figuras: ['🔺 Figuras planas', 'formas figPlanas3 congruente3 simetria4 ampliacao poligonos triangulos quadrilateros p7_existe rigidez7 rotacao7 circunf7 quadProp8 tales9 semelh9 pitag9'],
+  figuras: ['🔺 Figuras planas', 'formas figPlanas3 congruente3 simetria4 ampliacao poligonos triangulos quadrilateros p7_existe rigidez7 rotacao7 diagPoli7 partesCirc7 circunf7 quadProp8 tales9 semelh9 pitag9'],
+  poligCirc: ['🔷 Polígonos e circunferência', 'poligonos triangulos quadrilateros diagPoli7 p7_triang p7_existe rigidez7 p7_poligono partesCirc7 circunf7 p7_circ'],
   espacial: ['🧊 Sólidos e vistas', 'solidos planif3 faces cubinhos vistas5 prismas6 vistas6 vistas9'],
   coord: ['🗺️ Localização e coordenadas', 'setas2 mapa2 plano vertices6 p6_coord transf7 retaEq8'],
   medidas: ['📏 Medidas', 'compara1 regua medidas2 reguaMm jarra balancaKg instrumento3 conversao5 p7_conversao volume7 vol8 volPC9 razao9'],
@@ -15707,7 +15953,7 @@ const TRI_ES = {"1":{"1":["EF01MA01","EF01MA02","EF01MA03","EF01MA04","EF01MA09"
 ========================================================================= */
 if(typeof window !== 'undefined') (() => {
   const LARGA = window.matchMedia ? window.matchMedia('(min-width:1000px) and (orientation:landscape)') : { matches: false };
-  const IDS_PLANO = new Set(['plano', 'p6_coord', 'vertices6', 'transf7', 'retaEq8', 'funcao9']);
+  const IDS_PLANO = new Set(['plano', 'p6_coord', 'vertices6', 'transf7', 'retaEq8', 'funcao9', 'partesCirc7', 'diagPoli7', 'circunf7', 'p7_poligono', 'poligonos']);
   const st = document.createElement('style');
   st.textContent = `
   @media (min-width:1000px) and (orientation:landscape){
