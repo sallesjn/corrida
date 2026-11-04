@@ -10042,6 +10042,596 @@ G.p7_circ = n => {
 };
 C.p7_circ = m => m.modo === 'd3' ? nD(m.d + m.d + m.d) + ' cm' : m.modo === 'r3' ? nD(3 * (m.r + m.r)) + ' cm' : m.modo === 'd314' ? nD(m.d * 314 / 100) + ' cm' : nD(m.c100 / 314) + ' cm';
 
+/* =========================================================================
+   7º ANO — GEOMETRIA COM FIGURAS (18 geradores g7_*)
+   Retas e ângulos ........ g7_retas g7_relogio g7_pizza g7_escada g7_tesoura g7_rampa g7_trilhos
+   Triângulos e polígonos . g7_triang3 g7_classTri g7_poliNome g7_quadril g7_perimetro
+   Círculo/circunferência . g7_circCirculo g7_elementos g7_raioDiam g7_comprimento g7_voltas g7_inverso
+   Níveis: ★☆☆ reconhecimento e contas redondas · ★★☆ um passo, números menos
+   redondos (π = 3,14 com r = 5, 10, 15, 20, 25, 50) · ★★★ dois passos.
+   Toda figura é SVG feita a partir dos valores sorteados; o ângulo pedido aparece
+   com arco colorido e "x" ou "?". Conferência (C) por outro caminho.
+   q.livre = true: o filtro de cálculo mental (t40) não troca estas questões.
+========================================================================= */
+const G7 = {
+  az: '#1d4ed8', vm: '#dc2626', vd: '#15803d', lr: '#ea580c', rx: '#7c3aed', cz: '#475569',
+  rad: a => a * Math.PI / 180,
+  pt: (cx, cy, r, a) => [Math.round((cx + r * Math.cos(a * Math.PI / 180)) * 10) / 10, Math.round((cy - r * Math.sin(a * Math.PI / 180)) * 10) / 10],
+  arco(cx, cy, r, a1, a2, cor, w = 4){            // de a1 até a2 no sentido anti-horário (graus, eixo y para cima)
+    let d = ((a2 - a1) % 360 + 360) % 360; if(d === 0) d = 360;
+    const [x1, y1] = G7.pt(cx, cy, r, a1), [x2, y2] = G7.pt(cx, cy, r, a1 + d);
+    return `<path d="M ${x1} ${y1} A ${r} ${r} 0 ${d > 180 ? 1 : 0} 0 ${x2} ${y2}" fill="none" stroke="${cor}" stroke-width="${w}"/>`;
+  },
+  setor(cx, cy, r, a1, a2, cor){
+    let d = ((a2 - a1) % 360 + 360) % 360; if(d === 0) d = 360;
+    const [x1, y1] = G7.pt(cx, cy, r, a1), [x2, y2] = G7.pt(cx, cy, r, a1 + d);
+    return `<path d="M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${d > 180 ? 1 : 0} 0 ${x2} ${y2} Z" fill="${cor}" fill-opacity=".35" stroke="none"/>`;
+  },
+  rotAng(cx, cy, r, a1, a2, txt, cor, fs = 24){    // rótulo no meio do arco
+    let d = ((a2 - a1) % 360 + 360) % 360; const m = a1 + d / 2; const [x, y] = G7.pt(cx, cy, r, m);
+    return T(x, y + fs * 0.35, txt, { fs, cor });
+  },
+  lin: (p, q, cor = '#111', w = 4, extra = '') => `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${cor}" stroke-width="${w}" stroke-linecap="round"${extra}/>`,
+  dot: (p, cor = '#111', r = 5) => `<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="${cor}"/>`,
+  svg: (w, h, o) => svgURI(SVG(w, h, o)),
+  ang: v => nD(v) + '°',
+  dist: (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]),
+};
+/* alternativas numéricas: certa + erros típicos + vizinhos se faltar */
+function alt7(v, suf, erros, passo = 5){
+  const lim = suf === '°' ? (x => x > 0 && x <= 360) : (x => x > 0);
+  return alt8(nv8(v, suf), erros.filter(e => e && Number.isFinite(e.v) && lim(e.v) && Math.abs(e.v - v) > 1e-9).map(e => ({ t: nD(e.v) + suf, v: e.v, erro: e.erro })), viz8(v, suf, passo).filter(e => lim(e.v)));
+}
+/* alternativas de texto fixas: certa + erradas com o erro de cada uma */
+function altTxt7(certa, erradas){
+  const itens = shuffle([[certa, null], ...shuffle(erradas).slice(0, 3)]);
+  return { options: itens.map(i => i[0]), correct: itens.findIndex(i => i[1] === null), erros: itens.map(i => i[1]), answer: certa };
+}
+const etq7 = (x, y, txt, cor, fs = 24) => { const w = String(txt).length * fs * 0.56 + 14; return `<rect x="${x - w / 2}" y="${y - fs + 2}" width="${w}" height="${fs + 8}" rx="6" fill="#fff" fill-opacity=".92" stroke="${cor}" stroke-width="2"/>` + T(x, y, txt, { fs, cor }); };
+const ret7 = (aa, text, image, meta, chave) => ({ ...aa, text, image, meta, chave, livre: true });
+
+/* ======================= RETAS E ÂNGULOS ======================= */
+/* 1. Posição de retas — mapa de ruas */
+const RUAS7 = ['Rua das Flores', 'Rua do Sol', 'Av. Brasil', 'Rua da Paz', 'Rua Ipê', 'Rua do Campo'];
+function ruasSVG7(ruas, nomes, cores){
+  let linhas = '', etqs = ''; const usados = [];
+  ruas.forEach((r, i) => {
+    const cx = 200 + r.off * Math.cos(G7.rad(r.a + 90)), cy = 175 - r.off * Math.sin(G7.rad(r.a + 90)), cor = cores[i];
+    const L = 260, [x1, y1] = G7.pt(cx, cy, L, r.a), [x2, y2] = G7.pt(cx, cy, L, r.a + 180);
+    linhas += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${cor}" stroke-width="22" stroke-linecap="round" stroke-opacity=".85"/><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="2" stroke-dasharray="10,10"/>`;
+    let best = null;
+    for(const lado of (i % 2 ? [180, 0] : [0, 180])) for(let t = 165; t >= 30; t -= 5){
+      const [tx, ty] = G7.pt(cx, cy, t, r.a + lado);
+      if(tx < 72 || tx > 328 || ty < 42 || ty > 336) continue;
+      if(usados.some(([ux, uy]) => Math.abs(ux - tx) < 132 && Math.abs(uy - ty) < 32)) continue;
+      best = [tx, ty]; break;
+    }
+    if(!best){ const [tx, ty] = G7.pt(cx, cy, 60, r.a); best = [Math.max(72, Math.min(328, tx)), Math.max(42, Math.min(336, ty))]; }
+    usados.push(best);
+    etqs += `<rect x="${best[0] - 62}" y="${best[1] - 32}" width="124" height="26" rx="6" fill="#fff" stroke="${cor}" stroke-width="2.5"/>` + T(best[0], best[1] - 13, nomes[i], { fs: 16, cor });
+  });
+  return G7.svg(400, 350, `<rect width="400" height="350" fill="#ecfccb"/>` + linhas + etqs);
+}
+function posRetas7(r1, r2){                         // caminho independente: direção e distância entre as retas
+  const d = Math.abs(((r1.a - r2.a) % 180 + 180) % 180);
+  if(d === 0) return Math.abs(r1.off - r2.off) < 1e-9 ? 'Coincidentes' : 'Paralelas';
+  return d === 90 ? 'Perpendiculares' : 'Concorrentes';
+}
+const ERRO_RET7 = { Paralelas: 'paralelas nunca se cruzam', Perpendiculares: 'perpendiculares se cruzam formando ângulo reto (90°)', Concorrentes: 'concorrentes se cruzam em um ponto', Coincidentes: 'coincidentes ficam uma em cima da outra' };
+G.g7_retas = n => {
+  const cores = shuffle([G7.az, G7.vm, G7.vd, G7.lr]), nomes = shuffle(RUAS7);
+  const tipo = pick(['Paralelas', 'Perpendiculares', 'Concorrentes']);
+  const base = rnd(0, 17) * 10;
+  const mk = (a, off) => ({ a: ((a % 180) + 180) % 180, off });
+  let r1 = mk(base, 0), r2;
+  if(tipo === 'Paralelas') r2 = mk(base, pick([-90, 90]));
+  else if(tipo === 'Perpendiculares') r2 = mk(base + 90, 0);
+  else r2 = mk(base + pick([35, 45, 55, 125, 135, 145]), 0);
+  const ruas = [r1, r2];
+  if(n >= 2){ ruas.push(mk(base + pick([60, 120]), pick([-70, 70]))); }
+  const img = ruasSVG7(ruas, nomes, cores);
+  if(n < 3){
+    const aa = altTxt7(tipo, ['Paralelas', 'Perpendiculares', 'Concorrentes', 'Coincidentes'].filter(t => t !== tipo).map(t => [t, tipo === 'Perpendiculares' && t === 'Concorrentes' ? 'elas se cruzam, mas em ângulo reto: o nome certo é perpendiculares' : ERRO_RET7[t]]));
+    return ret7(aa, `Observe o mapa. Classifique a posição da ${nomes[0]} e da ${nomes[1]}.`, img, { r1, r2 }, `rt${n}${tipo}${base}`);
+  }
+  // ★★★: qual rua tem a posição pedida em relação à primeira
+  const alvo = tipo, extra = mk(base + pick([30, 150]), pick([-110, 110]));
+  ruas.push(extra);
+  const img3 = ruasSVG7(ruas, nomes, cores);
+  const opc = ruas.slice(1).map((r, i) => [nomes[i + 1], posRetas7(ruas[0], r)]);
+  if(opc.filter(o => o[1] === alvo).length !== 1) return G.g7_retas(n);
+  const itens = shuffle([...opc, [nomes[0], 'é a própria rua']]);
+  const ic = itens.findIndex(o => o[1] === alvo);
+  return ret7({ options: itens.map(o => o[0]), correct: ic, erros: itens.map((o, i) => i === ic ? null : o[1] === 'é a própria rua' ? 'é a própria rua do enunciado' : `essa rua e a ${nomes[0]} são ${o[1].toLowerCase()}`), answer: itens[ic][0] },
+    `Observe o mapa. Qual rua é ${alvo === 'Paralelas' ? 'PARALELA' : alvo === 'Perpendiculares' ? 'PERPENDICULAR' : 'CONCORRENTE (sem ser perpendicular)'} à ${nomes[0]}?`, img3, { ruas, nomes: nomes.slice(0, 4), alvo }, `rt3${alvo}${base}`);
+};
+C.g7_retas = m => m.ruas ? m.nomes[m.ruas.findIndex((r, i) => i > 0 && posRetas7(m.ruas[0], r) === m.alvo)] : posRetas7(m.r1, m.r2);
+
+/* 2. Relógio em hora exata */
+function relogioSVG7(h, marca, maior){
+  const cx = 200, cy = 175, R = 140;
+  let o = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#fff" stroke="#1e293b" stroke-width="8"/>`;
+  for(let k = 1; k <= 12; k++){ const [x, y] = G7.pt(cx, cy, R - 28, 90 - k * 30); o += T(x, y + 9, String(k), { fs: 26 }); }
+  for(let k = 0; k < 60; k++){ const [a1, b1] = G7.pt(cx, cy, R - 4, k * 6), [a2, b2] = G7.pt(cx, cy, R - (k % 5 ? 10 : 16), k * 6); o += `<line x1="${a1}" y1="${b1}" x2="${a2}" y2="${b2}" stroke="#334155" stroke-width="${k % 5 ? 1.5 : 3}"/>`; }
+  const aH = 90 - (h % 12) * 30, aM = 90;
+  if(marca){                                         // arco do menor ângulo entre os ponteiros
+    const menor = Math.min((h % 12) * 30, 360 - (h % 12) * 30);
+    if(menor > 0){ let a1 = (h % 12) <= 6 ? aH : aM, a2 = (h % 12) <= 6 ? aM : aH; if(maior) [a1, a2] = [a2, a1]; o += G7.setor(cx, cy, 52, a1, a2, G7.lr) + G7.arco(cx, cy, 52, a1, a2, G7.lr, 5) + G7.rotAng(cx, cy, 74, a1, a2, '?', G7.lr, 28); }
+  }
+  o += G7.lin([cx, cy], G7.pt(cx, cy, 72, aH), '#111', 10) + G7.lin([cx, cy], G7.pt(cx, cy, 108, aM), G7.az, 6) + G7.dot([cx, cy], '#111', 9);
+  return G7.svg(400, 350, o);
+}
+const tipoAng7 = a => a === 0 ? 'Nulo' : a < 90 ? 'Agudo' : a === 90 ? 'Reto' : a < 180 ? 'Obtuso' : 'Raso';
+const ERRO_TIPO7 = { Agudo: 'agudo é menor que 90°', Reto: 'reto mede exatamente 90°', Obtuso: 'obtuso fica entre 90° e 180°', Raso: 'raso mede 180° (uma reta)', Nulo: 'nulo mede 0°' };
+G.g7_relogio = n => {
+  if(n === 1){
+    const h = pick([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]), menor = Math.min(h * 30, 360 - h * 30), t = tipoAng7(menor);
+    const aa = altTxt7(t, ['Agudo', 'Reto', 'Obtuso', 'Raso'].filter(x => x !== t).map(x => [x, ERRO_TIPO7[x] + `; às ${h}h o menor ângulo mede ${menor}°`]));
+    return ret7(aa, `São ${h}h em ponto. Classifique o menor ângulo formado pelos ponteiros.`, relogioSVG7(h, true), { modo: 'tipo', h }, `rl1${h}`);
+  }
+  if(n === 2){
+    const h = pick([1, 2, 3, 4, 5, 7, 8, 9, 10, 11]), menor = Math.min(h * 30, 360 - h * 30);
+    const aa = alt7(menor, '°', [{ v: 360 - menor, erro: 'calculou o ângulo maior (por fora)' }, { v: h * 6, erro: 'usou 6° por número (isso é dos minutos)' }, { v: menor + 30, erro: 'contou uma hora a mais' }, { v: menor - 30, erro: 'contou uma hora a menos' }, { v: h * 30 === menor ? 180 - menor : h * 30, erro: 'contou pelo lado errado' }], 30);
+    return ret7(aa, `São ${h}h em ponto. Calcule o menor ângulo entre os ponteiros. (cada número do relógio vale 30°)`, relogioSVG7(h, true), { modo: 'med', h }, `rl2${h}`);
+  }
+  const h = pick([1, 2, 4, 5, 7, 8, 10, 11]), menor = Math.min(h * 30, 360 - h * 30), maior = 360 - menor;
+  const aa = alt7(maior, '°', [{ v: menor, erro: 'deu o ângulo menor' }, { v: 180 - menor, erro: 'usou 180° em vez de 360°' }, { v: 360 + menor, erro: 'somou em vez de subtrair' }, { v: maior - 30, erro: 'errou a conta' }], 30);
+  return ret7(aa, `São ${h}h em ponto. Calcule o ângulo MAIOR entre os ponteiros (por fora). (uma volta = 360°)`, relogioSVG7(h, true, true), { modo: 'maior', h }, `rl3${h}`);
+};
+C.g7_relogio = m => { const k = m.h % 12, a = Math.abs(0 - k * 30), menor = a > 180 ? 360 - a : a; return m.modo === 'tipo' ? tipoAng7(menor) : m.modo === 'med' ? G7.ang(menor) : G7.ang(360 - menor); };
+
+/* 3. Pizza em n fatias iguais */
+function pizzaSVG7(nf, comidas = 0){
+  const cx = 200, cy = 175, R = 140, a0 = 90; let o = `<circle cx="${cx}" cy="${cy}" r="${R + 10}" fill="#d97706"/>`;
+  for(let i = 0; i < nf; i++){ const a1 = a0 + i * 360 / nf, a2 = a1 + 360 / nf; o += i < comidas ? `<path d="M ${cx} ${cy} L ${G7.pt(cx, cy, R, a1).join(' ')} A ${R} ${R} 0 0 0 ${G7.pt(cx, cy, R, a2).join(' ')} Z" fill="#fff7ed" stroke="#d97706" stroke-width="3" stroke-dasharray="6,5"/>` : `<path d="M ${cx} ${cy} L ${G7.pt(cx, cy, R, a1).join(' ')} A ${R} ${R} 0 0 0 ${G7.pt(cx, cy, R, a2).join(' ')} Z" fill="#fde047" stroke="#b45309" stroke-width="3"/>`; }
+  for(let i = comidas; i < nf; i++){ const m = a0 + (i + .5) * 360 / nf; const [x, y] = G7.pt(cx, cy, R * .62, m); o += `<circle cx="${x}" cy="${y}" r="9" fill="#dc2626"/>`; }
+  if(!comidas){ o += G7.arco(cx, cy, 40, a0, a0 + 360 / nf, G7.az, 6) + G7.rotAng(cx, cy, 58, a0, a0 + 360 / nf, 'x', G7.az, 26); }
+  else { o += G7.arco(cx, cy, 40, a0, a0 + comidas * 360 / nf, G7.az, 6) + G7.rotAng(cx, cy, 60, a0, a0 + comidas * 360 / nf, 'x', G7.az, 26); }
+  return G7.svg(400, 350, o);
+}
+G.g7_pizza = n => {
+  if(n < 3){
+    const nf = n === 1 ? pick([2, 3, 4, 6]) : pick([5, 8, 9, 10, 12]), v = 360 / nf;
+    const aa = alt7(v, '°', [{ v: 180 / nf, erro: 'dividiu 180° em vez de 360° (a pizza é uma volta inteira)' }, { v: 360 - v, erro: 'calculou o resto da pizza' }, { v: 360 / (nf + 1), erro: 'contou uma fatia a mais' }, { v: 360 / (nf - 1), erro: 'contou uma fatia a menos' }, { v: 90 / nf, erro: 'dividiu 90°' }].filter(e => Number.isInteger(e.v)), nf <= 4 ? 10 : 5);
+    return ret7(aa, `A pizza foi cortada em ${nf} fatias iguais. Calcule o ângulo x de cada fatia. (a pizza inteira = 360°)`, pizzaSVG7(nf), { nf, k: 1 }, `pz${n}${nf}`);
+  }
+  const nf = pick([4, 5, 6, 8, 10, 12]), k = rnd(2, nf - 2), v = k * 360 / nf;
+  const aa = alt7(v, '°', [{ v: 360 / nf, erro: `deu o ângulo de 1 fatia; foram ${k} fatias` }, { v: 360 - v, erro: 'calculou o que sobrou, não o que foi comido' }, { v: k * 180 / nf, erro: 'usou 180° em vez de 360°' }, { v: (k + 1) * 360 / nf, erro: 'contou uma fatia a mais' }].filter(e => Number.isInteger(e.v)), 10);
+  return ret7(aa, `A pizza tinha ${nf} fatias iguais e já comeram ${k} (tracejadas). Calcule o ângulo x da parte que foi comida.`, pizzaSVG7(nf, k), { nf, k }, `pz3${nf}-${k}`);
+};
+C.g7_pizza = m => G7.ang(m.k * (360 / m.nf));
+
+/* 4. Escada na parede (complemento) */
+function escadaSVG7(aChao, rotChao, rotParede, rotOutro){
+  const piso = 300, parede = 330, L = 250, [bx, by] = [parede - L * Math.cos(G7.rad(aChao)), piso], [tx, ty] = [parede, piso - L * Math.sin(G7.rad(aChao))];
+  let o = `<rect x="${parede}" y="20" width="50" height="${piso - 20}" fill="#cbd5e1" stroke="#475569" stroke-width="3"/><rect x="10" y="${piso}" width="380" height="30" fill="#a3a3a3"/>` +
+    `<line x1="10" y1="${piso}" x2="${parede}" y2="${piso}" stroke="#111" stroke-width="4"/><line x1="${parede}" y1="${piso}" x2="${parede}" y2="20" stroke="#111" stroke-width="4"/>` +
+    `<rect x="${parede - 22}" y="${piso - 22}" width="22" height="22" fill="none" stroke="#111" stroke-width="2.5"/>`;
+  for(let k = 1; k < 8; k++){ const f = k / 8; const x = bx + (tx - bx) * f, y = by + (ty - by) * f, nx = -Math.sin(G7.rad(aChao)) * 14, ny = -Math.cos(G7.rad(aChao)) * 14; o += `<line x1="${x - nx}" y1="${y - ny}" x2="${x + nx}" y2="${y + ny}" stroke="#92400e" stroke-width="4"/>`; }
+  const dx = Math.sin(G7.rad(aChao)) * 14, dy = Math.cos(G7.rad(aChao)) * 14;
+  o += `<line x1="${bx - dx}" y1="${by - dy}" x2="${tx - dx}" y2="${ty - dy}" stroke="#b45309" stroke-width="6"/><line x1="${bx + dx}" y1="${by + dy}" x2="${tx + dx}" y2="${ty + dy}" stroke="#b45309" stroke-width="6"/>`;
+  if(rotChao) o += G7.arco(bx, by, 60, 0, aChao, rotChao[1], 5) + G7.rotAng(bx, by, 60, 0, aChao, '', rotChao[1], 22) + T(bx + 92, by - 12, rotChao[0], { fs: 24, cor: rotChao[1] });
+  if(rotParede) o += G7.arco(tx, ty, 62, 180 + aChao, 270, rotParede[1], 5) + T(tx - 36, ty + 92, rotParede[0], { fs: 24, cor: rotParede[1] });
+  if(rotOutro) o += G7.arco(bx, by, 40, aChao, 180, rotOutro[1], 5) + G7.rotAng(bx, by, 66, aChao, 180, rotOutro[0], rotOutro[1], 22);
+  return G7.svg(400, 340, o);
+}
+G.g7_escada = n => {
+  if(n < 3){
+    const a = n === 1 ? pick([30, 45, 60]) : pick([52, 55, 58, 62, 65, 67, 68, 72, 74, 75, 78]), v = 90 - a;
+    const aa = alt7(v, '°', [{ v: 180 - a, erro: 'calculou o suplemento (180°); parede e chão formam 90°' }, { v: a, erro: 'repetiu o ângulo do chão' }, { v: 90 + a, erro: 'somou em vez de subtrair' }, { v: 360 - a, erro: 'usou uma volta inteira' }]);
+    return ret7(aa, `A escada forma ${a}° com o chão. A parede e o chão formam 90°. Calcule o ângulo x entre a escada e a parede.`, escadaSVG7(a, [a + '°', G7.az], ['x', G7.vm]), { modo: 'comp', a }, `es${n}${a}`);
+  }
+  const p = pick([18, 22, 25, 28, 32, 35, 38]), chao = 90 - p, v = 180 - chao;
+  const aa = alt7(v, '°', [{ v: chao, erro: 'parou no ângulo com o chão (falta o suplemento)' }, { v: 180 - p, erro: 'fez o suplemento do ângulo da parede' }, { v: p, erro: 'repetiu o ângulo da parede' }, { v: 90 + chao, erro: 'errou o complemento' }]);
+  return ret7(aa, `A escada forma ${p}° com a parede. Calcule o ângulo x, entre a escada e o chão do lado de FORA. (1º: chão = 90° − ${p}°; 2º: x = 180° − chão)`, escadaSVG7(90 - p, null, [p + '°', G7.az], ['x', G7.vm]), { modo: 'dois', p }, `es3${p}`);
+};
+C.g7_escada = m => m.modo === 'comp' ? G7.ang(180 - 90 - m.a) : G7.ang(90 + m.p);
+
+/* 5. Tesoura (opostos pelo vértice) */
+function tesouraSVG7(a, rotL, rotC, rotAdj){
+  const cx = 200, cy = 170, h = a / 2;
+  const l1 = G7.pt(cx, cy, 170, h), l2 = G7.pt(cx, cy, 170, -h), c1 = G7.pt(cx, cy, 110, 180 + h), c2 = G7.pt(cx, cy, 110, 180 - h);
+  let o = `<polygon points="${cx},${cy - 4} ${l1[0]},${l1[1]} ${cx},${cy + 6}" fill="#cbd5e1" stroke="#334155" stroke-width="3"/><polygon points="${cx},${cy + 4} ${l2[0]},${l2[1]} ${cx},${cy - 6}" fill="#e2e8f0" stroke="#334155" stroke-width="3"/>` +
+    G7.lin([cx, cy], c1, '#dc2626', 10) + G7.lin([cx, cy], c2, '#2563eb', 10) +
+    `<circle cx="${G7.pt(cx, cy, 130, 180 + h)[0]}" cy="${G7.pt(cx, cy, 130, 180 + h)[1]}" r="24" fill="none" stroke="#dc2626" stroke-width="9"/><circle cx="${G7.pt(cx, cy, 130, 180 - h)[0]}" cy="${G7.pt(cx, cy, 130, 180 - h)[1]}" r="24" fill="none" stroke="#2563eb" stroke-width="9"/>` + G7.dot([cx, cy], '#111', 8);
+  if(rotL) o += G7.arco(cx, cy, 70, -h, h, rotL[1], 5) + G7.rotAng(cx, cy, 96, -h, h, rotL[0], rotL[1], 24);
+  if(rotC) o += G7.arco(cx, cy, 52, 180 - h, 180 + h, rotC[1], 5) + G7.rotAng(cx, cy, 78, 180 - h, 180 + h, rotC[0], rotC[1], 24);
+  if(rotAdj) o += G7.arco(cx, cy, 44, h, 180 - h, rotAdj[1], 5) + G7.rotAng(cx, cy, 66, h, 180 - h, rotAdj[0], rotAdj[1], 24);
+  return G7.svg(400, 340, o);
+}
+G.g7_tesoura = n => {
+  if(n === 1){
+    const a = pick([30, 40, 50, 60, 70, 80]);
+    const aa = alt7(a, '°', [{ v: 180 - a, erro: 'calculou o suplemento; opostos pelo vértice são IGUAIS' }, { v: 90 - a, erro: 'calculou o complemento; opostos pelo vértice são iguais' }, { v: 2 * a, erro: 'dobrou o ângulo' }, { v: a / 2, erro: 'dividiu pela metade' }].filter(e => Number.isInteger(e.v)), 10);
+    return ret7(aa, `As lâminas da tesoura formam ${a}°. Qual é o ângulo x entre os cabos? (são ângulos opostos pelo vértice)`, tesouraSVG7(a, [a + '°', G7.az], ['x', G7.vm]), { modo: 'opv', a }, `ts1${a}`);
+  }
+  if(n === 2){
+    const a = pick([24, 28, 32, 36, 38, 42, 44, 48, 52, 56]), v = 180 - a;
+    const aa = alt7(v, '°', [{ v: a, erro: 'deu o oposto pelo vértice; x é vizinho (soma 180°)' }, { v: 90 - a, erro: 'calculou o complemento (90°)' }, { v: 360 - a, erro: 'usou 360°' }, { v: v + 10, erro: 'errou a subtração' }]);
+    return ret7(aa, `As lâminas da tesoura formam ${a}°. Calcule o ângulo x entre uma lâmina e um cabo. (lâmina e cabo formam uma reta: 180°)`, tesouraSVG7(a, [a + '°', G7.az], null, ['x', G7.vm]), { modo: 'adj', a }, `ts2${a}`);
+  }
+  const a = pick([30, 40, 50, 60, 70]), S = 2 * a, v = 180 - a;
+  const aa = alt7(v, '°', [{ v: a, erro: `parou na metade (${S}° ÷ 2); falta o suplemento` }, { v: 180 - S, erro: 'fez 180° menos a soma' }, { v: S, erro: 'repetiu a soma' }, { v: 360 - S, erro: 'fez 360° menos a soma' }]);
+  return ret7(aa, `O ângulo das lâminas e o dos cabos somam ${S}° (são iguais). Calcule o ângulo x entre uma lâmina e um cabo. (1º: cada um = ${S}° ÷ 2; 2º: x = 180° − esse ângulo)`, tesouraSVG7(a, ['?', G7.az], ['?', G7.az], ['x', G7.vm]), { modo: 'dois', S }, `ts3${S}`);
+};
+C.g7_tesoura = m => m.modo === 'opv' ? G7.ang(m.a) : m.modo === 'adj' ? G7.ang(180 - m.a) : G7.ang(180 - m.S / 2);
+
+/* 6. Rampa de skate (suplemento) */
+function rampaSVG7(a, b){
+  const cx = 200, cy = 270; let o = `<rect x="0" y="${cy}" width="400" height="70" fill="#94a3b8"/><line x1="10" y1="${cy}" x2="390" y2="${cy}" stroke="#111" stroke-width="5"/>`;
+  const p = G7.pt(cx, cy, 200, a); o += `<polygon points="${cx},${cy} ${p[0]},${p[1]} ${p[0]},${cy}" fill="#fde68a" stroke="#92400e" stroke-width="4"/>` + G7.lin([cx, cy], p, '#92400e', 6);
+  if(b){ const q = G7.pt(cx, cy, 170, a + b); o += G7.lin([cx, cy], q, G7.vd, 6) + G7.arco(cx, cy, 60, a, a + b, G7.vd, 5) + G7.rotAng(cx, cy, 86, a, a + b, b + '°', G7.vd, 22); o += G7.arco(cx, cy, 44, a + b, 180, G7.vm, 5) + G7.rotAng(cx, cy, 70, a + b, 180, 'x', G7.vm, 26); }
+  else o += G7.arco(cx, cy, 44, a, 180, G7.vm, 5) + G7.rotAng(cx, cy, 70, a, 180, 'x', G7.vm, 26);
+  o += G7.arco(cx, cy, 64, 0, a, G7.az, 5) + G7.rotAng(cx, cy, 92, 0, a, a + '°', G7.az, 22);
+  return G7.svg(400, 340, o);
+}
+G.g7_rampa = n => {
+  if(n < 3){
+    const a = n === 1 ? pick([30, 45, 60]) : pick([22, 27, 33, 37, 41, 48, 53]), v = 180 - a;
+    const aa = alt7(v, '°', [{ v: 90 - a, erro: 'calculou o complemento (90°); o chão reto é 180°' }, { v: a, erro: 'repetiu o ângulo da rampa' }, { v: 360 - a, erro: 'usou 360°' }, { v: v + 10, erro: 'errou a subtração' }, { v: v - 10, erro: 'errou a subtração' }]);
+    return ret7(aa, `A rampa de skate forma ${a}° com o chão reto. Calcule o ângulo x. (os ângulos sobre uma reta somam 180°)`, rampaSVG7(a), { a }, `rp${n}${a}`);
+  }
+  const a = pick([25, 30, 35, 40, 45]), b = pick([35, 40, 50, 55, 60, 65]), v = 180 - a - b;
+  const aa = alt7(v, '°', [{ v: 180 - a, erro: `esqueceu de tirar os ${b}°` }, { v: 180 - b, erro: `esqueceu de tirar os ${a}°` }, { v: 90 - a - b > 0 ? 90 - a - b : 360 - a - b, erro: 'usou o total errado' }, { v: a + b, erro: 'somou os ângulos dados' }]);
+  return ret7(aa, `Os três ângulos estão sobre o chão reto (juntos formam 180°). Descubra o valor de x.`, rampaSVG7(a, b), { a, b }, `rp3${a}-${b}`);
+};
+C.g7_rampa = m => G7.ang(180 - m.a - (m.b || 0));
+
+/* 7. Trilhos paralelos cortados por uma estrada */
+const POS7 = ['dirCima', 'esqCima', 'esqBaixo', 'dirBaixo'];
+const valPos7 = (pos, th) => (pos === 'dirCima' || pos === 'esqBaixo') ? th : 180 - th;      // ângulo agudo θ nos cantos direita-cima e esquerda-baixo
+const arcPos7 = (pos, th) => ({ dirCima: [0, th], esqCima: [th, 180], esqBaixo: [180, 180 + th], dirBaixo: [180 + th, 360] })[pos];
+function trilhosSVG7(th, p1, v1, p2){
+  const y1 = 120, y2 = 240, cx1 = 170 + 60 / Math.tan(G7.rad(th)), cx2 = 170 - 60 / Math.tan(G7.rad(th));
+  let o = `<rect width="400" height="350" fill="#f0fdf4"/>`;
+  [y1, y2].forEach((y, k) => { o += `<line x1="10" y1="${y}" x2="390" y2="${y}" stroke="#57534e" stroke-width="7"/><line x1="10" y1="${y + 12}" x2="390" y2="${y + 12}" stroke="#57534e" stroke-width="3"/>` + T(375, y - 12, k ? 's' : 'r', { fs: 22, cor: '#57534e' }); });
+  const A = G7.pt(cx1, y1, 150, th), B = G7.pt(cx2, y2, 150, 180 + th);
+  o += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#334155" stroke-width="16" stroke-opacity=".75"/><line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#fff" stroke-width="2" stroke-dasharray="9,9"/>`;
+  const [a1, a2] = arcPos7(p1, th), [b1, b2] = arcPos7(p2, th);
+  o += G7.arco(cx1, y1, 34, a1, a2, G7.az, 5) + G7.rotAng(cx1, y1, 58, a1, a2, v1 + '°', G7.az, 21);
+  o += G7.arco(cx2, y2, 34, b1, b2, G7.vm, 5) + G7.rotAng(cx2, y2, 58, b1, b2, 'x', G7.vm, 26);
+  return G7.svg(400, 350, o);
+}
+G.g7_trilhos = n => {
+  const th = n === 1 ? pick([50, 60, 70]) : pick([48, 52, 55, 58, 62, 65, 68, 72]);
+  let p1, p2;
+  if(n === 1){ p1 = pick(POS7); p2 = p1; }                                                   // correspondentes
+  else if(n === 2){ p1 = pick(POS7); p2 = pick(POS7.filter(p => valPos7(p, th) === valPos7(p1, th))); }   // iguais (correspondente, alterno, oposto)
+  else { p1 = pick(POS7); p2 = pick(POS7.filter(p => valPos7(p, th) !== valPos7(p1, th))); }             // suplementares
+  const v1 = valPos7(p1, th), x = valPos7(p2, th);
+  const aa = alt7(x, '°', [{ v: x === v1 ? 180 - v1 : v1, erro: x === v1 ? 'achou que somam 180°; aqui os ângulos são iguais' : 'achou que são iguais; aqui eles somam 180°' }, { v: 90 - Math.min(x, 180 - x), erro: 'calculou o complemento (90°)' }, { v: 360 - v1, erro: 'usou 360°' }, { v: x + 10, erro: 'errou a conta' }]);
+  const dica = n === 3 ? ' (1º: ache o ângulo igual a ele perto de x; 2º: use 180°)' : '';
+  return ret7(aa, `Os trilhos r e s são paralelos e a estrada corta os dois. Descubra o valor de x.${dica}`, trilhosSVG7(th, p1, v1, p2), { th, p1, p2 }, `tr${n}${th}${p1}${p2}`);
+};
+C.g7_trilhos = m => { const ag = (p) => ['dirCima', 'esqBaixo'].includes(p); return G7.ang(ag(m.p2) ? m.th : 180 - m.th); };
+
+/* ======================= TRIÂNGULOS E POLÍGONOS ======================= */
+/* vértices de um triângulo com ângulos A (esq) e B (dir) na base */
+function triPts7(A, B, W = 300, x0 = 50, yb = 290, hMax = 230){
+  const C = 180 - A - B;
+  let c = W, b = c * Math.sin(G7.rad(B)) / Math.sin(G7.rad(C));
+  let P = [x0, yb], Q = [x0 + c, yb], R = [x0 + b * Math.cos(G7.rad(A)), yb - b * Math.sin(G7.rad(A))];
+  const h = yb - R[1]; if(h > hMax){ const k = hMax / h; Q = [x0 + c * k, yb]; R = [x0 + (R[0] - x0) * k, yb - h * k]; const sh = (W - c * k) / 2; P[0] += sh; Q[0] += sh; R[0] += sh; }
+  const xs = [P[0], Q[0], R[0]], mn = Math.min(...xs), mx = Math.max(...xs), sh = 200 - (mn + mx) / 2;
+  return [P, Q, R].map(p => [Math.round((p[0] + sh) * 10) / 10, Math.round(p[1] * 10) / 10]);
+}
+const angDir7 = (p, q) => Math.atan2(-(q[1] - p[1]), q[0] - p[0]) * 180 / Math.PI;
+function arcoVert7(V, P1, P2, txt, cor, r = 38){
+  let a1 = angDir7(V, P1), a2 = angDir7(V, P2); let d = ((a2 - a1) % 360 + 360) % 360; if(d > 180){ [a1, a2] = [a2, a1]; d = 360 - d; }
+  if(Math.abs(d - 90) < 0.5){ const u = G7.pt(V[0], V[1], 22, a1), w = G7.pt(V[0], V[1], 22, a2), z = [u[0] + w[0] - V[0], u[1] + w[1] - V[1]]; return `<polyline points="${u.join(',')} ${z.join(',')} ${w.join(',')}" fill="none" stroke="${cor}" stroke-width="3"/>` + (txt ? G7.rotAng(V[0], V[1], r + 26, a1, a1 + d, txt, cor, 22) : ''); }
+  return G7.arco(V[0], V[1], r, a1, a1 + d, cor, 4) + (txt ? G7.rotAng(V[0], V[1], r + 24, a1, a1 + d, txt, cor, 22) : '');
+}
+function marcasLado7(P, Q, k, cor = '#111'){
+  if(!k) return ''; const mx = (P[0] + Q[0]) / 2, my = (P[1] + Q[1]) / 2, L = G7.dist(P, Q), ux = (Q[0] - P[0]) / L, uy = (Q[1] - P[1]) / L; let o = '';
+  for(let i = 0; i < k; i++){ const off = (i - (k - 1) / 2) * 9; const cx = mx + ux * off, cy = my + uy * off; o += `<line x1="${cx - uy * 11}" y1="${cy + ux * 11}" x2="${cx + uy * 11}" y2="${cy - ux * 11}" stroke="${cor}" stroke-width="3.5"/>`; }
+  return o;
+}
+/* 8. Triângulo: terceiro ângulo */
+const CTX_TRI7 = ['Na placa de trânsito', 'No telhado da casa', 'Na rampa', 'Na bandeirinha de festa junina', 'No esquadro'];
+G.g7_triang3 = n => {
+  let A, B, txt, meta;
+  if(n === 1){ [A, B] = pick([[90, 45], [60, 60], [90, 30], [90, 60], [45, 45], [30, 30], [40, 50]]); }
+  else if(n === 2){ do{ A = rnd(25, 80); B = rnd(25, 80); } while(A % 5 === 0 && B % 5 === 0 || 180 - A - B < 20); }
+  if(n < 3){
+    const x = 180 - A - B, ctx = pick(CTX_TRI7), [P, Q, R] = triPts7(A, B);
+    let o = `<polygon points="${[P, Q, R].map(p => p.join(',')).join(' ')}" fill="#fef3c7" stroke="#1e293b" stroke-width="5" stroke-linejoin="round"/>` + arcoVert7(P, Q, R, A + '°', G7.az) + arcoVert7(Q, R, P, B + '°', G7.az) + arcoVert7(R, P, Q, 'x', G7.vm, 32);
+    const aa = alt7(x, '°', [{ v: 180 - A, erro: `tirou só o ${A}° de 180°` }, { v: 180 - B, erro: `tirou só o ${B}° de 180°` }, { v: 360 - A - B, erro: 'usou 360° (isso é do quadrilátero)' }, { v: A + B, erro: 'somou os dois ângulos' }, { v: 90 - Math.min(A, B), erro: 'usou 90°' }].filter(e => e.v > 0 && e.v < 180), n === 1 ? 10 : 5);
+    return ret7(aa, `${ctx}, os ângulos formam um triângulo. Calcule o valor de x. (a soma dos ângulos de um triângulo é 180°)`, G7.svg(400, 330, o), { A, B }, `t3${n}${A}-${B}`);
+  }
+  const v = pick([20, 30, 40, 50, 60, 70, 80, 100, 110, 120, 130, 140]), x = (180 - v) / 2, [P, Q, R] = triPts7(x, x);
+  let o = `<polygon points="${[P, Q, R].map(p => p.join(',')).join(' ')}" fill="#fef3c7" stroke="#1e293b" stroke-width="5" stroke-linejoin="round"/>` + marcasLado7(P, R, 1) + marcasLado7(Q, R, 1) + arcoVert7(R, P, Q, v + '°', G7.az, 30) + arcoVert7(P, Q, R, 'x', G7.vm) + arcoVert7(Q, R, P, 'x', G7.vm);
+  const aa = alt7(x, '°', [{ v: 180 - v, erro: 'esqueceu de dividir por 2 (são dois ângulos x)' }, { v: v, erro: 'repetiu o ângulo do topo' }, { v: (360 - v) / 2, erro: 'usou 360°' }, { v: 90 - v / 2 + 10, erro: 'errou a divisão' }].filter(e => Number.isInteger(e.v) && e.v > 0 && e.v < 180));
+  return ret7(aa, `O telhado é um triângulo isósceles (os lados com tracinho são iguais, então os ângulos x da base são iguais). O ângulo do topo mede ${v}°. Calcule x.`, G7.svg(400, 330, o), { iso: v }, `t33${v}`);
+};
+C.g7_triang3 = m => m.iso !== undefined ? G7.ang((180 - m.iso) / 2) : G7.ang(180 - (m.A + m.B));
+
+/* 9. Classificação do triângulo */
+const TRI_TIPOS7 = [[60, 60], [70, 70], [45, 45], [30, 30], [50, 60], [30, 60], [25, 35], [40, 40], [35, 55], [20, 40]];
+function ladosTri7(A, B){ const C = 180 - A - B, s = [A, B, C]; const iguais = (s[0] === s[1]) + (s[1] === s[2]) + (s[0] === s[2]); return iguais === 3 ? 'Equilátero' : iguais === 1 ? 'Isósceles' : 'Escaleno'; }
+function angTri7(A, B){ const C = 180 - A - B, m = Math.max(A, B, C); return m === 90 ? 'Retângulo' : m > 90 ? 'Obtusângulo' : 'Acutângulo'; }
+G.g7_classTri = n => {
+  const [A, B] = pick(TRI_TIPOS7), C = 180 - A - B, [P, Q, R] = triPts7(A, B);
+  // marcas: lado oposto a ângulos iguais recebe a mesma quantidade de tracinhos
+  const angOp = { QR: A, PR: B, PQ: C }, grupos = {}; Object.entries(angOp).forEach(([l, a]) => (grupos[a] = grupos[a] || []).push(l));
+  const marca = {}; let k = 1; Object.values(grupos).forEach(g => { if(g.length > 1){ g.forEach(l => marca[l] = k); k++; } });
+  let o = `<polygon points="${[P, Q, R].map(p => p.join(',')).join(' ')}" fill="#dbeafe" stroke="#1e293b" stroke-width="5" stroke-linejoin="round"/>` + marcasLado7(Q, R, marca.QR) + marcasLado7(P, R, marca.PR) + marcasLado7(P, Q, marca.PQ);
+  o += arcoVert7(P, Q, R, A + '°', G7.az) + arcoVert7(Q, R, P, B + '°', G7.az) + arcoVert7(R, P, Q, C + '°', G7.az, 30);
+  const lad = ladosTri7(A, B), ang = angTri7(A, B);
+  const img = G7.svg(400, 330, o);
+  if(n === 1 || (n === 2 && Math.random() < 0.5)){
+    const qual = n === 1 ? 'lados' : 'ângulos';
+    if(qual === 'lados'){ const aa = altTxt7(lad, [['Equilátero', 'equilátero tem os 3 lados iguais'], ['Isósceles', 'isósceles tem 2 lados iguais'], ['Escaleno', 'escaleno tem os 3 lados diferentes'], [ang, `${ang.toLowerCase()} é a classificação pelos ÂNGULOS`]].filter(e => e[0] !== lad)); return ret7(aa, 'Classifique o triângulo quanto aos LADOS. (tracinhos iguais = lados iguais)', img, { A, B, q: 'lados' }, `ct${A}-${B}L`); }
+  }
+  if(n === 2){ const aa = altTxt7(ang, [['Acutângulo', 'acutângulo tem os 3 ângulos menores que 90°'], ['Retângulo', 'retângulo tem um ângulo de 90°'], ['Obtusângulo', 'obtusângulo tem um ângulo maior que 90°'], [lad, `${lad.toLowerCase()} é a classificação pelos LADOS`]].filter(e => e[0] !== ang)); return ret7(aa, 'Classifique o triângulo quanto aos ÂNGULOS.', img, { A, B, q: 'ang' }, `ct${A}-${B}A`); }
+  const certa = `${lad} e ${ang.toLowerCase()}`;
+  const outrosL = ['Equilátero', 'Isósceles', 'Escaleno'].filter(x => x !== lad), outrosA = ['Acutângulo', 'Retângulo', 'Obtusângulo'].filter(x => x !== ang);
+  const err = [[`${outrosL[0]} e ${ang.toLowerCase()}`, 'errou a classificação pelos lados'], [`${outrosL[1]} e ${ang.toLowerCase()}`, 'errou a classificação pelos lados'], [`${lad} e ${outrosA[0].toLowerCase()}`, 'errou a classificação pelos ângulos'], [`${lad} e ${outrosA[1].toLowerCase()}`, 'errou a classificação pelos ângulos'], [`${outrosL[0]} e ${outrosA[0].toLowerCase()}`, 'errou as duas classificações']].filter(e => !(e[0].startsWith('Equilátero') && !e[0].endsWith('acutângulo')));
+  return ret7(altTxt7(certa, err), 'Classifique o triângulo quanto aos LADOS e quanto aos ÂNGULOS.', img, { A, B, q: 'dois' }, `ct${A}-${B}D`);
+};
+C.g7_classTri = m => m.q === 'lados' ? ladosTri7(m.A, m.B) : m.q === 'ang' ? angTri7(m.A, m.B) : `${ladosTri7(m.A, m.B)} e ${angTri7(m.A, m.B).toLowerCase()}`;
+
+/* 10. Polígono pelo número de lados (com contexto) */
+const POLI_CTX7 = { 3: ['placa "Dê a preferência"', '#fff', '#dc2626', ''], 4: ['azulejo', '#bae6fd', '#0369a1', ''], 5: ['casinha de passarinho (frente)', '#fde68a', '#92400e', ''], 6: ['alvéolo do favo de mel', '#fbbf24', '#92400e', ''], 8: ['placa PARE', '#dc2626', '#fff', 'PARE'], 7: ['moeda de 7 lados', '#e5e7eb', '#475569', ''], 9: ['ladrilho de 9 lados', '#ddd6fe', '#6d28d9', ''], 10: ['ladrilho de 10 lados', '#bbf7d0', '#15803d', ''] };
+const NOME_POLI7 = { 3: 'Triângulo', 4: 'Quadrilátero', 5: 'Pentágono', 6: 'Hexágono', 7: 'Heptágono', 8: 'Octógono', 9: 'Eneágono', 10: 'Decágono', 12: 'Dodecágono' };
+function poliCtxSVG7(k){
+  const [, fill, stroke, txt] = POLI_CTX7[k], cx = 200, cy = 175, R = 140, a0 = k === 3 ? -90 : k % 2 ? 90 : 90 + 180 / k;
+  const pts = Array.from({ length: k }, (_, i) => G7.pt(cx, cy, R, a0 + i * 360 / k));
+  let o = `<polygon points="${pts.map(p => p.join(',')).join(' ')}" fill="${fill}" stroke="${stroke === '#fff' ? '#7f1d1d' : stroke}" stroke-width="8" stroke-linejoin="round"/>`;
+  if(k === 8) o += `<polygon points="${Array.from({ length: 8 }, (_, i) => G7.pt(cx, cy, R - 14, a0 + i * 45).join(',')).join(' ')}" fill="none" stroke="#fff" stroke-width="5"/>` + T(cx, cy + 22, txt, { fs: 64, cor: '#fff' });
+  if(k === 3) o = `<polygon points="${pts.map(p => p.join(',')).join(' ')}" fill="#fff" stroke="#dc2626" stroke-width="22" stroke-linejoin="round"/>`;
+  pts.forEach(p => { o += G7.dot(p, '#111', 6); });
+  return G7.svg(400, 350, o);
+}
+G.g7_poliNome = n => {
+  if(n === 1){
+    const k = pick([3, 4, 5, 6, 8]), nome = NOME_POLI7[k];
+    const aa = altTxt7(nome, Object.entries(NOME_POLI7).filter(([kk]) => +kk !== k && Math.abs(kk - k) <= 3).map(([kk, nm]) => [nm, `${nm.toLowerCase()} tem ${kk} lados; conte de novo`]));
+    return ret7(aa, `Conte os lados: qual é o nome do polígono que forma ${ART7[POLI_CTX7[k][0]] === 'a' ? 'a' : 'o'} ${POLI_CTX7[k][0]}?`, poliCtxSVG7(k), { modo: 'nome', k }, `pn1${k}`);
+  }
+  if(n === 2){
+    const k = pick([5, 6, 7, 8, 9, 10]), pede = pick(['lados', 'vértices']);
+    const aa = alt7(k, '', [{ v: k - 1, erro: 'contou um a menos' }, { v: k + 1, erro: 'contou um a mais' }, { v: 2 * k, erro: 'somou lados e vértices' }, { v: k - 2, erro: 'confundiu com o número de triângulos' }], 1);
+    return ret7(aa, `Um ${NOME_POLI7[k].toLowerCase()} tem quantos ${pede}? (num polígono, lados e vértices são a mesma quantidade)`, POLI_CTX7[k] ? poliCtxSVG7(k) : undefined, { modo: 'num', k }, `pn2${k}${pede}`);
+  }
+  const k = pick([5, 6, 7, 8, 9, 10, 12]);
+  const aa = alt7(2 * k, '', [{ v: k, erro: 'contou só os lados' }, { v: 2 * k - 2, erro: 'contou errado' }, { v: 3 * k, erro: 'contou os vértices duas vezes' }, { v: k + 2, erro: 'somou 2' }], 2);
+  return ret7(aa, `Um ${NOME_POLI7[k].toLowerCase()} tem quantos lados e vértices JUNTOS? (some os lados com os vértices)`, undefined, { modo: 'soma', k }, `pn3${k}`);
+};
+C.g7_poliNome = m => m.modo === 'nome' ? NOME_POLI7[m.k] : m.modo === 'num' ? String(m.k) : String(m.k + m.k);
+
+/* 11. Quadrilátero com marcas */
+function quadSVG7(tipo){
+  let P;                                            // vértices no sentido horário a partir do canto inferior esquerdo
+  const cx = 200, cy = 175;
+  if(tipo === 'Quadrado'){ const s = rnd(16, 22) * 10; P = [[cx - s / 2, cy + s / 2], [cx - s / 2, cy - s / 2], [cx + s / 2, cy - s / 2], [cx + s / 2, cy + s / 2]]; }
+  else if(tipo === 'Retângulo'){ const w = rnd(26, 32) * 10, h = rnd(12, 17) * 10; P = [[cx - w / 2, cy + h / 2], [cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2]]; }
+  else if(tipo === 'Losango'){ const a = rnd(13, 16) * 10, b = rnd(8, 11) * 10; P = [[cx - a, cy], [cx, cy - b], [cx + a, cy], [cx, cy + b]]; }
+  else if(tipo === 'Paralelogramo'){ const w = rnd(20, 24) * 10, h = rnd(12, 15) * 10, d = rnd(5, 8) * 10; P = [[cx - w / 2 - d / 2, cy + h / 2], [cx - w / 2 + d / 2, cy - h / 2], [cx + w / 2 + d / 2, cy - h / 2], [cx + w / 2 - d / 2, cy + h / 2]]; }
+  else { const wb = rnd(28, 32) * 10, wt = rnd(12, 18) * 10, h = rnd(13, 16) * 10, d = rnd(-4, 4) * 10; P = [[cx - wb / 2, cy + h / 2], [cx - wt / 2 + d, cy - h / 2], [cx + wt / 2 + d, cy - h / 2], [cx + wb / 2, cy + h / 2]]; }
+  P = P.map(p => [Math.round(p[0]), Math.round(p[1])]);
+  const L = [0, 1, 2, 3].map(i => Math.round(G7.dist(P[i], P[(i + 1) % 4])));
+  let o = `<polygon points="${P.map(p => p.join(',')).join(' ')}" fill="#dcfce7" stroke="#14532d" stroke-width="5" stroke-linejoin="round"/>`;
+  const reps = []; L.forEach(l => { if(!reps.some(r => Math.abs(r - l) <= 1)) reps.push(l); });
+  const grupoDe = l => reps.findIndex(r => Math.abs(r - l) <= 1), conta = reps.map(r => L.filter(l => Math.abs(r - l) <= 1).length);
+  let gnum = 0; const marcaDe = {}; reps.forEach((r, k) => { if(conta[k] > 1) marcaDe[k] = ++gnum; });
+  L.forEach((l, i) => { const k = grupoDe(l); if(marcaDe[k]) o += marcasLado7(P[i], P[(i + 1) % 4], marcaDe[k]); });
+  P.forEach((V, i) => { const a = P[(i + 3) % 4], b = P[(i + 1) % 4]; const ang = Math.abs(Math.round((Math.atan2(-(a[1] - V[1]), a[0] - V[0]) - Math.atan2(-(b[1] - V[1]), b[0] - V[0])) * 180 / Math.PI)); const aa = Math.min(ang, 360 - ang); if(aa === 90) o += arcoVert7(V, a, b, '', '#111'); });
+  return { img: G7.svg(400, 350, o), P };
+}
+function classQuad7(P){                               // caminho independente: lados, ângulos retos e lados paralelos
+  const v = i => [P[(i + 1) % 4][0] - P[i][0], P[(i + 1) % 4][1] - P[i][1]];
+  const L = [0, 1, 2, 3].map(i => Math.hypot(...v(i))), par = (i, j) => Math.abs(v(i)[0] * v(j)[1] - v(i)[1] * v(j)[0]) < 1e-6;
+  const reto = i => Math.abs(v(i)[0] * v((i + 1) % 4)[0] + v(i)[1] * v((i + 1) % 4)[1]) < 1e-6;
+  const todosIguais = L.every(l => Math.abs(l - L[0]) < 1.5), retos = [0, 1, 2, 3].every(reto);
+  if(todosIguais && retos) return 'Quadrado'; if(retos) return 'Retângulo'; if(todosIguais) return 'Losango';
+  if(par(0, 2) && par(1, 3)) return 'Paralelogramo'; return 'Trapézio';
+}
+const ERRO_Q7 = { Quadrado: 'quadrado tem 4 lados iguais E 4 ângulos retos', 'Retângulo': 'retângulo tem 4 ângulos retos, mas os lados não são todos iguais', Losango: 'losango tem 4 lados iguais, sem ângulo reto', Paralelogramo: 'paralelogramo tem 2 pares de lados paralelos', 'Trapézio': 'trapézio tem só 1 par de lados paralelos' };
+G.g7_quadril = n => {
+  const tipo = n === 1 ? pick(['Quadrado', 'Retângulo']) : n === 2 ? pick(['Losango', 'Paralelogramo', 'Retângulo']) : pick(['Trapézio', 'Paralelogramo', 'Losango', 'Quadrado']);
+  const { img, P } = quadSVG7(tipo);
+  if(classQuad7(P) !== tipo) return G.g7_quadril(n);
+  const aa = altTxt7(tipo, Object.keys(ERRO_Q7).filter(t => t !== tipo).map(t => [t, ERRO_Q7[t]]));
+  return ret7(aa, 'Classifique o quadrilátero. (tracinhos iguais = lados iguais · quadradinho = ângulo reto)', img, { P }, `qd${n}${tipo}${P.flat().join('')}`);
+};
+C.g7_quadril = m => classQuad7(m.P);
+
+/* 12. Perímetro */
+G.g7_perimetro = n => {
+  const lugar = pick(['horta', 'terreno', 'quadra']), oA = lugar === 'terreno' ? 'o' : 'a', OA = oA.toUpperCase(), fem = w => lugar === 'terreno' ? w.replace(/a$/, 'o') : w;
+  let forma, ls, P, txtExtra = '', meta, img;
+  const desenha = (forma, med) => {
+    let o = `<rect width="400" height="330" fill="#f0fdf4"/>`;
+    if(forma === 'ret' || forma === 'quad'){ const w = forma === 'quad' ? 200 : 280, h = forma === 'quad' ? 200 : 160, x0 = 200 - w / 2, y0 = 165 - h / 2;
+      o += `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#bbf7d0" stroke="#166534" stroke-width="6"/>` + T(200, y0 - 12, med[0], { fs: 24, cor: G7.az }) + T(x0 - 14, 172, med[1], { fs: 24, cor: G7.az, anc: 'end' });
+      if(forma === 'quad'){ [[200, y0], [200, y0 + h], [x0, 165], [x0 + w, 165]].forEach(([x, y], i) => { o += i < 2 ? `<line x1="${x}" y1="${y - 10}" x2="${x}" y2="${y + 10}" stroke="#111" stroke-width="4"/>` : `<line x1="${x - 10}" y1="${y}" x2="${x + 10}" y2="${y}" stroke="#111" stroke-width="4"/>`; }); }
+    } else { const A = [60, 270], B = [340, 270], Cc = [150, 70];
+      o += `<polygon points="${A.join(',')} ${B.join(',')} ${Cc.join(',')}" fill="#bbf7d0" stroke="#166534" stroke-width="6"/>` + T(200, 302, med[0], { fs: 24, cor: G7.az }) + T(84, 165, med[1], { fs: 24, cor: G7.az }) + T(270, 165, med[2], { fs: 24, cor: G7.az }); }
+    return G7.svg(400, 330, o);
+  };
+  if(n === 1){
+    forma = pick(['quad', 'ret']);
+    if(forma === 'quad'){ const a = pick([5, 6, 8, 10, 12, 15, 20, 25]); ls = [a, a, a, a]; img = desenha('quad', [a + ' m', a + ' m']); meta = { ls }; const v = 4 * a;
+      return ret7(alt7(v, ' m', [{ v: 2 * a, erro: 'somou só dois lados' }, { v: a * a, erro: 'calculou a área (lado × lado)' }, { v: 3 * a, erro: 'somou só três lados' }, { v: a, erro: 'deu só um lado' }], a), `${OA} ${lugar} é ${fem('quadrada')}, com ${a} m de lado (os 4 lados são iguais). Calcule o perímetro.`, img, meta, `pe1q${a}`); }
+    const a = pick([10, 20, 30, 40, 50]), b = pick([5, 10, 15, 20, 25].filter(x => x < a)); ls = [a, b, a, b]; img = desenha('ret', [a + ' m', b + ' m']); const v = 2 * (a + b);
+    return ret7(alt7(v, ' m', [{ v: a + b, erro: 'somou só dois lados' }, { v: a * b, erro: 'calculou a área (comprimento × largura)' }, { v: 2 * a + b, erro: 'esqueceu um lado' }, { v: 4 * a, erro: 'usou o lado maior 4 vezes' }], 5), `${OA} ${lugar} é retangular, com ${a} m por ${b} m. Calcule o perímetro (contorno).`, img, { ls }, `pe1r${a}-${b}`);
+  }
+  if(n === 2){
+    if(Math.random() < 0.5){ let a, b, c; do{ a = rnd(8, 19); b = rnd(6, 17); c = rnd(6, 17); } while(a >= b + c || b >= a + c || c >= a + b); ls = [a, b, c]; img = desenha('tri', [a + ' m', b + ' m', c + ' m']); const v = a + b + c;
+      return ret7(alt7(v, ' m', [{ v: a + b, erro: 'somou só dois lados' }, { v: b + c, erro: 'somou só dois lados' }, { v: a * b, erro: 'multiplicou' }, { v: v + 10, erro: 'errou a soma' }], 1), `${OA} ${lugar} tem forma de triângulo com lados de ${a} m, ${b} m e ${c} m. Calcule o perímetro.`, img, { ls }, `pe2t${a}-${b}-${c}`); }
+    const a = rnd(12, 28), b = rnd(7, a - 3); ls = [a, b, a, b]; img = desenha('ret', [a + ' m', b + ' m']); const v = 2 * (a + b);
+    return ret7(alt7(v, ' m', [{ v: a + b, erro: 'somou só dois lados' }, { v: a * b, erro: 'calculou a área' }, { v: 2 * a + b, erro: 'esqueceu um lado' }, { v: v + 2, erro: 'errou a soma' }], 2), `${OA} ${lugar} é retangular, com ${a} m por ${b} m. Calcule o perímetro.`, img, { ls }, `pe2r${a}-${b}`);
+  }
+  const a = pick([10, 12, 15, 20, 25]), b = pick([5, 6, 8, 10].filter(x => x < a)), voltas = pick([2, 3, 4]); ls = [a, b, a, b]; img = desenha('ret', [a + ' m', b + ' m']); const Pm = 2 * (a + b), v = voltas * Pm;
+  return ret7(alt7(v, ' m', [{ v: Pm, erro: `esqueceu de multiplicar pelas ${voltas} voltas` }, { v: voltas * (a + b), erro: 'somou só dois lados' }, { v: voltas * a * b, erro: 'usou a área' }, { v: Pm + voltas, erro: 'somou as voltas em vez de multiplicar' }], 10),
+    `${OA} ${lugar} retangular mede ${a} m por ${b} m e vai ser ${fem('cercada')} com ${voltas} voltas de arame. Calcule quantos metros de arame serão usados. (1º: perímetro; 2º: × ${voltas})`, img, { ls, voltas }, `pe3${a}-${b}-${voltas}`);
+};
+C.g7_perimetro = m => nD(m.ls.reduce((s, x) => s + x, 0) * (m.voltas || 1)) + ' m';
+
+/* ======================= CÍRCULO E CIRCUNFERÊNCIA ======================= */
+const ART7 = { 'bambolê': 'o', 'aro de basquete': 'o', anel: 'o', 'contorno da roda': 'o', pizza: 'a', moeda: 'a', prato: 'o', 'tampa de panela': 'a', 'roda de bicicleta': 'a', 'relógio': 'o', 'placa "Dê a preferência"': 'a', azulejo: 'o', 'casinha de passarinho (frente)': 'a', 'alvéolo do favo de mel': 'o', 'placa PARE': 'a', 'moeda de 7 lados': 'a', 'ladrilho de 9 lados': 'o', 'ladrilho de 10 lados': 'o' };
+const OBJ_CIRC7 = [['bambolê', 'c'], ['aro de basquete', 'c'], ['anel', 'c'], ['contorno da roda', 'c'], ['pizza', 'r'], ['moeda', 'r'], ['prato', 'r'], ['tampa de panela', 'r']];
+function objCircSVG7(nome, tipo){
+  const cx = 200, cy = 170, R = 125; let o = '';
+  if(tipo === 'c') o = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${nome === 'anel' ? '#ca8a04' : nome === 'bambolê' ? '#db2777' : '#ea580c'}" stroke-width="16"/>`;
+  else o = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${nome === 'pizza' ? '#fde047' : nome === 'moeda' ? '#d4d4d8' : nome === 'prato' ? '#e0f2fe' : '#94a3b8'}" stroke="#334155" stroke-width="6"/>` + (nome === 'pizza' ? [0, 1, 2, 3, 4].map(i => { const [x, y] = G7.pt(cx, cy, 70, i * 72 + 20); return `<circle cx="${x}" cy="${y}" r="13" fill="#dc2626"/>`; }).join('') : '');
+  return G7.svg(400, 340, o + T(cx, 330, nome.toUpperCase(), { fs: 22, cor: '#334155' }));
+}
+G.g7_circCirculo = n => {
+  if(n === 1){
+    const [nome, tipo] = pick(OBJ_CIRC7), certa = tipo === 'c' ? 'Circunferência' : 'Círculo';
+    const aa = altTxt7(certa, [['Circunferência', 'circunferência é só o contorno (a linha)'], ['Círculo', 'círculo é a região de dentro com o contorno'], ['Esfera', 'esfera é um sólido, como uma bola'], ['Raio', 'raio é um segmento, não uma figura']].filter(e => e[0] !== certa));
+    return ret7(aa, `${ART7[nome] === 'a' ? 'A' : 'O'} ${nome} lembra uma circunferência ou um círculo? Classifique.`, objCircSVG7(nome, tipo), { obj: nome }, `cc1${nome}`);
+  }
+  if(n === 2){
+    const quer = pick(['c', 'r']), certo = pick(OBJ_CIRC7.filter(o => o[1] === quer)), outros = shuffle(OBJ_CIRC7.filter(o => o[1] !== quer)).slice(0, 3);
+    const aa = altTxt7(certo[0], outros.map(o => [o[0], `${o[0]} lembra ${o[1] === 'c' ? 'um contorno (circunferência)' : 'uma região cheia (círculo)'}`]));
+    return ret7(aa, `Qual destes objetos lembra um ${quer === 'c' ? 'CONTORNO (circunferência)' : 'CÍRCULO (região cheia)'}?`, undefined, { obj: certo[0], quer }, `cc2${quer}${certo[0]}`);
+  }
+  const sit = pick([['colocar uma fita em volta de um bolo redondo', 'c'], ['cercar uma praça redonda', 'c'], ['passar renda na borda de uma toalha redonda', 'c'], ['plantar grama em uma praça redonda', 'r'], ['pintar o tampo de uma mesa redonda', 'r'], ['cobrir uma pizza com queijo', 'r']]);
+  const certa = sit[1] === 'c' ? 'O comprimento da circunferência (contorno)' : 'A área do círculo (região)';
+  const aa = altTxt7(certa, [['O comprimento da circunferência (contorno)', 'o contorno serve para borda, cerca e fita'], ['A área do círculo (região)', 'a área serve para cobrir ou pintar a região'], ['Só o raio', 'o raio sozinho não cobre nem contorna'], ['O volume', 'volume é de sólidos (espaço ocupado)']].filter(e => e[0] !== certa));
+  return ret7(aa, `Para ${sit[0]}, o que precisamos medir?`, undefined, { sit: sit[0], t: sit[1] }, `cc3${sit[0]}`);
+};
+C.g7_circCirculo = m => m.sit ? (m.t === 'c' ? 'O comprimento da circunferência (contorno)' : 'A área do círculo (região)') : m.quer ? m.obj : (OBJ_CIRC7.find(o => o[0] === m.obj)[1] === 'c' ? 'Circunferência' : 'Círculo');
+
+/* 14. Elementos: raio, diâmetro, corda, arco, flecha */
+const CX7 = 200, CY7 = 170, RR7 = 125;
+function classElem7(P, Q, arco){                      // pelas coordenadas
+  if(arco) return 'Arco';
+  const O = [CX7, CY7], tol = 1.5, naC = p => Math.abs(G7.dist(p, O) - RR7) < tol, noO = p => G7.dist(p, O) < tol;
+  if((noO(P) && naC(Q)) || (noO(Q) && naC(P))) return 'Raio';
+  if(naC(P) && naC(Q)) return G7.dist([(P[0] + Q[0]) / 2, (P[1] + Q[1]) / 2], O) < tol ? 'Diâmetro' : 'Corda';
+  const [F, M] = naC(P) ? [P, Q] : [Q, P];          // flecha: do meio da corda até o arco, alinhada com o centro
+  const cr = (F[0] - O[0]) * (M[1] - O[1]) - (F[1] - O[1]) * (M[0] - O[0]);
+  return naC(F) && !noO(M) && Math.abs(cr) < 60 ? 'Flecha' : '?';
+}
+const ERRO_EL7 = { Raio: 'raio liga o centro à circunferência', 'Diâmetro': 'diâmetro é a corda que passa pelo centro', Corda: 'corda liga dois pontos da circunferência', Arco: 'arco é um pedaço da curva', Flecha: 'flecha vai do meio da corda até o arco' };
+G.g7_elementos = n => {
+  const a = rnd(0, 35) * 10, O = [CX7, CY7], pc = ang => G7.pt(CX7, CY7, RR7, ang);
+  let o = `<circle cx="${CX7}" cy="${CY7}" r="${RR7}" fill="#f8fafc" stroke="#1e293b" stroke-width="4"/>` + G7.dot(O) + T(CX7 - 14, CY7 + 26, 'O', { fs: 20 });
+  const tipos = n === 1 ? ['Raio', 'Diâmetro'] : n === 2 ? ['Corda', 'Arco', 'Flecha', 'Diâmetro'] : null;
+  if(tipos){
+    const tipo = pick(tipos); let P, Q, arco = false;
+    if(tipo === 'Raio'){ P = O; Q = pc(a); }
+    else if(tipo === 'Diâmetro'){ P = pc(a); Q = pc(a + 180); }
+    else if(tipo === 'Corda'){ P = pc(a); Q = pc(a + pick([80, 100, 120])); }
+    else if(tipo === 'Arco'){ P = pc(a); Q = pc(a + 90); arco = true; o += `<path d="M ${P[0]} ${P[1]} A ${RR7} ${RR7} 0 0 0 ${Q[0]} ${Q[1]}" fill="none" stroke="${G7.lr}" stroke-width="10"/>`; }
+    else { const s = 50, D = pc(a - s), E = pc(a + s); P = [Math.round((D[0] + E[0]) / 2 * 10) / 10, Math.round((D[1] + E[1]) / 2 * 10) / 10]; Q = pc(a); o += G7.lin(D, E, '#94a3b8', 3) + G7.dot(D, '#94a3b8') + G7.dot(E, '#94a3b8'); }
+    if(!arco) o += G7.lin(P, Q, G7.vm, 7) + G7.dot(P, G7.vm, 6) + G7.dot(Q, G7.vm, 6);
+    const op = n === 1 ? ['Raio', 'Diâmetro', 'Corda', 'Arco'] : ['Corda', 'Arco', 'Flecha', 'Diâmetro', 'Raio'];
+    const aa = altTxt7(tipo, op.filter(t => t !== tipo).map(t => [t, ERRO_EL7[t]]));
+    return ret7(aa, `Qual é o nome do elemento destacado na circunferência?${tipo === 'Flecha' ? ' (a linha cinza é uma corda)' : ''}`, G7.svg(400, 320, o), { P, Q, arco }, `el${n}${tipo}${a}`);
+  }
+  // ★★★: figura completa com letras; pergunta um elemento
+  const L = shuffle(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+  const ra = pc(a + 90), d1 = pc(a + 200), d2 = pc(a + 20), c1 = pc(a + 250), c2 = pc(a + 330), M = [Math.round((c1[0] + c2[0]) / 2 * 10) / 10, Math.round((c1[1] + c2[1]) / 2 * 10) / 10], F = pc(a + 290);
+  o += G7.lin(O, ra, G7.vd, 5) + G7.lin(d1, d2, G7.az, 5) + G7.lin(c1, c2, G7.vm, 5) + G7.lin(M, F, G7.rx, 5);
+  const rot = (p, l) => { const dx = p[0] - CX7, dy = p[1] - CY7, Ln = Math.hypot(dx, dy) || 1; return G7.dot(p) + T(p[0] + dx / Ln * 20, p[1] + dy / Ln * 20 + 7, l, { fs: 20 }); };
+  o += rot(ra, L[0]) + rot(d1, L[1]) + rot(d2, L[2]) + rot(c1, L[3]) + rot(c2, L[4]) + G7.dot(M) + T(M[0] - (F[0] - M[0]) * 0.6, M[1] - (F[1] - M[1]) * 0.6 + 7, 'M', { fs: 18 }) + rot(F, L[5]);
+  const segs = [['Raio', 'O' + L[0], O, ra], ['Diâmetro', L[1] + L[2], d1, d2], ['Corda', L[3] + L[4], c1, c2], ['Flecha', 'M' + L[5], M, F]];
+  const alvo = pick(segs);
+  const itens = shuffle(segs);
+  const ic = itens.indexOf(alvo);
+  return ret7({ options: itens.map(s => s[1]), correct: ic, erros: itens.map((s, i) => i === ic ? null : `${s[1]} é ${s[0] === 'Raio' ? 'um raio' : s[0] === 'Diâmetro' ? 'o diâmetro' : s[0] === 'Corda' ? 'uma corda' : 'a flecha'}`), answer: alvo[1] },
+    `Observe a circunferência de centro O. Qual segmento é ${alvo[0] === 'Raio' ? 'um RAIO' : alvo[0] === 'Diâmetro' ? 'o DIÂMETRO' : alvo[0] === 'Corda' ? 'a CORDA que não passa pelo centro' : 'a FLECHA'}?`, G7.svg(400, 320, o), { alvo: alvo[0], segs: segs.map(s => [s[1], s[2], s[3]]) }, `el3${alvo[0]}${a}${L.join('')}`);
+};
+C.g7_elementos = m => m.segs ? m.segs.find(s => classElem7(s[1], s[2], false) === m.alvo)[0] : classElem7(m.P, m.Q, m.arco);
+
+/* desenho de roda com raio ou diâmetro cotado */
+function rodaSVG7(obj, tipoCota, valor, un){
+  const cx = 200, cy = 165, R = 125; let o = '';
+  if(obj === 'relógio'){ o += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#fff" stroke="#1e293b" stroke-width="7"/>`; [12, 3, 6, 9].forEach((k, i) => { const [x, y] = G7.pt(cx, cy, R - 24, 90 - i * 90); o += T(x, y + 9, String(k), { fs: 24 }); }); }
+  else if(obj === 'tronco') o += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#d6a46c" stroke="#78350f" stroke-width="8"/><circle cx="${cx}" cy="${cy}" r="${R * .66}" fill="none" stroke="#a16207" stroke-width="3"/><circle cx="${cx}" cy="${cy}" r="${R * .33}" fill="none" stroke="#a16207" stroke-width="3"/>`;
+  else if(obj === 'prato') o += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#e0f2fe" stroke="#0369a1" stroke-width="6"/><circle cx="${cx}" cy="${cy}" r="${R * .7}" fill="none" stroke="#7dd3fc" stroke-width="3"/>`;
+  else { o += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#111" stroke-width="12"/>`; for(let k = 0; k < 12; k++) o += G7.lin([cx, cy], G7.pt(cx, cy, R - 6, k * 30), '#94a3b8', 2); }
+  o += G7.dot([cx, cy], '#111', 6);
+  if(tipoCota === 'r') o += G7.lin([cx, cy], [cx + R, cy], G7.vm, 6) + etq7(cx + R / 2, cy - 16, `r = ${valor}`, G7.vm);
+  else if(tipoCota === 'd') o += G7.lin([cx - R, cy], [cx + R, cy], G7.az, 6) + etq7(cx, cy - 16, `d = ${valor}`, G7.az);
+  else if(tipoCota === 'C') o += `<circle cx="${cx}" cy="${cy}" r="${R + 10}" fill="none" stroke="${G7.lr}" stroke-width="5" stroke-dasharray="12,8"/>` + T(cx, 322, `contorno = ${valor}`, { fs: 22, cor: G7.lr });
+  return G7.svg(400, 335, o);
+}
+/* 15. Raio ↔ diâmetro */
+G.g7_raioDiam = n => {
+  const obj = pick(['roda de bicicleta', 'prato', 'relógio']), ic = obj === 'roda de bicicleta' ? 'roda' : obj;
+  if(n < 3){
+    const pede = pick(['r', 'd']);
+    let r = n === 1 ? pick([5, 10, 15, 20, 25, 30, 35, 40]) : pick([6.5, 7.5, 12.5, 17.5, 22.5, 13, 17, 19, 23, 27]);
+    if(n === 2 && pede === 'd' && !Number.isInteger(r)) r = pick([13, 17, 19, 23, 27]);
+    const d = 2 * r, v = pede === 'r' ? r : d, dado = pede === 'r' ? d : r;
+    const aa = alt7(v, ' cm', pede === 'r' ? [{ v: d, erro: 'repetiu o diâmetro' }, { v: 2 * d, erro: 'dobrou em vez de dividir' }, { v: r + 1, erro: 'errou a metade' }, { v: d - 2, erro: 'subtraiu 2' }] : [{ v: r, erro: 'repetiu o raio' }, { v: r / 2, erro: 'dividiu em vez de dobrar' }, { v: r + 2, erro: 'somou 2 em vez de dobrar' }, { v: 3 * r, erro: 'multiplicou por 3' }], Number.isInteger(v) ? 1 : 0.5);
+    return ret7(aa, pede === 'r' ? `O diâmetro ${ART7[obj] === 'a' ? 'da' : 'do'} ${obj} mede ${nD(d)} cm. Calcule o raio. (raio = diâmetro ÷ 2)` : `O raio ${ART7[obj] === 'a' ? 'da' : 'do'} ${obj} mede ${nD(r)} cm. Calcule o diâmetro. (diâmetro = 2 × raio)`, rodaSVG7(ic, pede === 'r' ? 'd' : 'r', nD(dado) + ' cm'), { pede, r }, `rd${n}${pede}${r}${obj}`);
+  }
+  const k = pick([2, 3, 4]), r = pick([5, 6, 8, 10, 12, 15]), Ltot = k * 2 * r;
+  const aa = alt7(r, ' cm', [{ v: 2 * r, erro: 'parou no diâmetro de cada prato' }, { v: Ltot / 2, erro: `esqueceu de dividir pelos ${k} pratos` }, { v: Ltot / k / 4, erro: 'dividiu por 2 duas vezes' }, { v: Ltot / (k + 1), erro: 'dividiu pelo número errado' }].filter(e => Number.isInteger(e.v * 2)), 1);
+  let o = ''; for(let i = 0; i < k; i++){ const R = 170 / k, cx = 200 - (k - 1) * R + i * 2 * R; o += `<circle cx="${cx}" cy="150" r="${R}" fill="#e0f2fe" stroke="#0369a1" stroke-width="5"/>`; }
+  o += `<line x1="${200 - 170}" y1="${150 + 170 / k + 30}" x2="${200 + 170}" y2="${150 + 170 / k + 30}" stroke="${G7.az}" stroke-width="4"/>` + T(200, 150 + 170 / k + 62, `${Ltot} cm`, { fs: 24, cor: G7.az });
+  return ret7(aa, `${k} pratos iguais, encostados em fila, ocupam ${Ltot} cm. Calcule o raio de cada prato. (1º: diâmetro = ${Ltot} ÷ ${k}; 2º: raio = diâmetro ÷ 2)`, G7.svg(400, 320, o), { k, Ltot }, `rd3${k}-${r}`);
+};
+C.g7_raioDiam = m => m.Ltot ? nD(m.Ltot / m.k / 2) + ' cm' : nD(m.pede === 'r' ? m.r : m.r + m.r) + ' cm';
+
+/* 16. Comprimento da circunferência */
+const pi100 = x100 => nD(x100 / 100);               // valores com π = 3,14 calculados em centésimos (sem erro de arredondamento)
+G.g7_comprimento = n => {
+  const obj = pick(['roda-gigante', 'roda', 'tampa']), un = obj === 'roda-gigante' ? 'm' : 'cm', ic = obj === 'roda-gigante' ? 'roda' : obj === 'tampa' ? 'prato' : 'roda';
+  if(n === 1){
+    const d = pick([2, 4, 5, 6, 10, 20, 30, 40]), v = 3 * d;
+    const aa = alt7(v, ' ' + un, [{ v: 2 * d, erro: 'multiplicou por 2 em vez de 3' }, { v: d + 3, erro: 'somou 3 em vez de multiplicar' }, { v: 6 * d, erro: 'usou o diâmetro no lugar do raio em C = 2·π·r' }, { v: 1.5 * d, erro: 'usou o raio no lugar do diâmetro' }], d >= 10 ? 10 : 2);
+    return ret7(aa, `Use π = 3. O diâmetro da ${obj} mede ${d} ${un}. Calcule o comprimento da circunferência. (C = π · d)`, rodaSVG7(ic, 'd', `${d} ${un}`), { modo: 'd3', d, un }, `cp1${d}${obj}`);
+  }
+  if(n === 2){
+    const r = pick([5, 10, 15, 20, 25, 50]), c100 = 2 * 314 * r;
+    const aa = alt8({ t: pi100(c100) + ' ' + un, v: c100 / 100 }, [{ t: pi100(314 * r) + ' ' + un, v: 3.14 * r, erro: 'esqueceu o 2 em C = 2·π·r' }, { t: pi100(4 * 314 * r) + ' ' + un, v: 12.56 * r, erro: 'usou o diâmetro no lugar do raio em C = 2·π·r' }, { t: nD(6 * r) + ' ' + un, v: 6 * r, erro: 'usou π = 3 (aqui é 3,14)' }, { t: pi100(2 * 314 + 100 * r) + ' ' + un, v: 6.28 + r, erro: 'somou o raio em vez de multiplicar' }]);
+    return ret7(aa, `Use π = 3,14. O raio da ${obj} mede ${r} ${un}. Calcule o comprimento da circunferência. (C = 2 · π · r)`, rodaSVG7(ic, 'r', `${r} ${un}`), { modo: 'r314', r, un }, `cp2${r}${obj}`);
+  }
+  const d = pick([10, 20, 30, 40, 50, 100]), c100 = 314 * d;
+  const aa = alt8({ t: pi100(c100) + ' ' + un, v: c100 / 100 }, [{ t: pi100(2 * 314 * d) + ' ' + un, v: 6.28 * d, erro: 'usou o diâmetro no lugar do raio em C = 2·π·r' }, { t: pi100(157 * d) + ' ' + un, v: 1.57 * d, erro: 'dividiu por 2 duas vezes' }, { t: nD(3 * d) + ' ' + un, v: 3 * d, erro: 'usou π = 3' }, { t: pi100(314 + 100 * d) + ' ' + un, v: 3.14 + d, erro: 'somou em vez de multiplicar' }]);
+  return ret7(aa, `Use π = 3,14. O diâmetro da ${obj} mede ${d} ${un}. Calcule o comprimento da circunferência usando C = 2 · π · r. (1º: r = ${d} ÷ 2; 2º: C = 2 · 3,14 · r)`, rodaSVG7(ic, 'd', `${d} ${un}`), { modo: 'd314', d, un }, `cp3${d}${obj}`);
+};
+C.g7_comprimento = m => m.modo === 'd3' ? nD(m.d * 3) + ' ' + m.un : m.modo === 'r314' ? nD(Math.round(m.r * 2 * 314) / 100) + ' ' + m.un : nD(Math.round((m.d / 2) * 2 * 314) / 100) + ' ' + m.un;
+
+/* 17. Voltas na pista */
+function pistaSVG7(d, voltas, un){
+  const cx = 200, cy = 165, R = 120;
+  let o = `<rect width="400" height="335" fill="#dcfce7"/><circle cx="${cx}" cy="${cy}" r="${R + 14}" fill="#f97316"/><circle cx="${cx}" cy="${cy}" r="${R - 14}" fill="#dcfce7"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="8,6"/>` +
+    G7.lin([cx - R, cy], [cx + R, cy], G7.az, 5) + etq7(cx, cy - 16, `d = ${d} ${un}`, G7.az) + `<text x="${cx}" y="${cy + 50}" font-size="44" text-anchor="middle">🏃</text>` + T(cx, 328, `${voltas} voltas`, { fs: 22, cor: '#9a3412' });
+  return G7.svg(400, 335, o);
+}
+G.g7_voltas = n => {
+  if(n === 1){
+    const d = pick([10, 20, 30, 50, 100]), k = pick([2, 3]), v = k * 3 * d;
+    const aa = alt7(v, ' m', [{ v: 3 * d, erro: `esqueceu de multiplicar pelas ${k} voltas` }, { v: k * d, erro: 'esqueceu o π' }, { v: k * 6 * d, erro: 'usou o diâmetro como raio' }, { v: 3 * d + k, erro: 'somou as voltas em vez de multiplicar' }], 10);
+    return ret7(aa, `Use π = 3. A pista circular tem ${d} m de diâmetro. Um atleta dá ${k} voltas. Calcule quantos metros ele corre. (1 volta = π · d)`, pistaSVG7(d, k, 'm'), { modo: 'p3', d, k }, `vt1${d}-${k}`);
+  }
+  if(n === 2){
+    const C100 = pick([3140, 6280, 15700, 31400, 9420]), k = pick([2, 3, 4, 5]), v100 = k * C100;
+    const aa = alt8({ t: pi100(v100) + ' m', v: v100 / 100 }, [{ t: pi100(C100) + ' m', v: C100 / 100, erro: `esqueceu de multiplicar pelas ${k} voltas` }, { t: pi100(C100 + 100 * k) + ' m', v: C100 / 100 + k, erro: 'somou as voltas' }, { t: pi100(v100 * 2) + ' m', v: v100 / 50, erro: 'dobrou à toa' }, { t: pi100((k - 1) * C100) + ' m', v: (k - 1) * C100 / 100, erro: 'contou uma volta a menos' }, { t: pi100(v100 / 10) + ' m', v: v100 / 1000, erro: 'errou a vírgula' }]);
+    return ret7(aa, `Uma volta na pista circular tem ${pi100(C100)} m. Calcule quantos metros um ciclista percorre em ${k} voltas.`, undefined, { modo: 'pC', C100, k }, `vt2${C100}-${k}`);
+  }
+  const d = pick([10, 20, 50, 100]), k = pick([2, 3, 4]), v100 = k * 314 * d;
+  const aa = alt8({ t: pi100(v100) + ' m', v: v100 / 100 }, [{ t: pi100(314 * d) + ' m', v: 3.14 * d, erro: `esqueceu de multiplicar pelas ${k} voltas` }, { t: pi100(v100 / 2) + ' m', v: v100 / 200, erro: 'usou o raio no lugar do diâmetro em C = π · d' }, { t: pi100(v100 * 2) + ' m', v: v100 / 50, erro: 'usou o diâmetro no lugar do raio em C = 2·π·r' }, { t: nD(k * 3 * d) + ' m', v: k * 3 * d, erro: 'usou π = 3' }]);
+  return ret7(aa, `Use π = 3,14. A pista circular tem ${d} m de diâmetro. Um atleta dá ${k} voltas. Calcule quantos metros ele percorre. (1º: 1 volta = 3,14 · ${d}; 2º: × ${k})`, pistaSVG7(d, k, 'm'), { modo: 'p314', d, k }, `vt3${d}-${k}`);
+};
+C.g7_voltas = m => m.modo === 'p3' ? nD(m.d * 3 * m.k) + ' m' : m.modo === 'pC' ? nD(m.C100 * m.k / 100) + ' m' : nD(m.d * 314 * m.k / 100) + ' m';
+
+/* 18. Inverso: comprimento → diâmetro ou raio */
+G.g7_inverso = n => {
+  if(n === 1){
+    const d = pick([4, 5, 6, 8, 10, 20, 30]), C3 = 3 * d;
+    const aa = alt7(d, ' cm', [{ v: d / 2, erro: 'deu o raio' }, { v: 3 * C3, erro: 'multiplicou em vez de dividir' }, { v: C3 - 3, erro: 'subtraiu 3 em vez de dividir' }, { v: 2 * d, erro: 'dobrou' }].filter(e => Number.isInteger(e.v * 2)), 1);
+    return ret7(aa, `Use π = 3. A fita métrica em volta do tronco marcou ${C3} cm. Calcule o diâmetro do tronco. (d = C ÷ π)`, rodaSVG7('tronco', 'C', `${C3} cm`), { modo: 'd3', C3 }, `iv1${d}`);
+  }
+  if(n === 2){
+    const d = pick([5, 10, 20, 25, 50, 100]), C100 = 314 * d;
+    const aa = alt7(d, ' cm', [{ v: d / 2, erro: 'deu o raio (o pedido é o diâmetro)' }, { v: 2 * d, erro: 'dividiu por 1,57' }, { v: d * 10, erro: 'errou a vírgula' }, { v: Math.round(C100 / 300), erro: 'usou π = 3' }].filter(e => Number.isInteger(e.v * 2) && Math.abs(e.v - d) > 1e-9), d >= 20 ? 5 : 1);
+    return ret7(aa, `Use π = 3,14. A fita métrica em volta do tronco marcou ${pi100(C100)} cm. Calcule o diâmetro do tronco. (d = C ÷ 3,14)`, rodaSVG7('tronco', 'C', `${pi100(C100)} cm`), { modo: 'd314', C100 }, `iv2${d}`);
+  }
+  const r = pick([5, 10, 15, 20, 25, 50]), C100 = 2 * 314 * r;
+  const aa = alt7(r, ' cm', [{ v: 2 * r, erro: 'parou no diâmetro (C ÷ 3,14); falta dividir por 2' }, { v: r / 2, erro: 'dividiu por 2 duas vezes' }, { v: 10 * r, erro: 'errou a vírgula' }, { v: 4 * r, erro: 'multiplicou por 2 em vez de dividir' }].filter(e => Number.isInteger(e.v * 2)), 5);
+  return ret7(aa, `Use π = 3,14. O contorno da tampa mede ${pi100(C100)} cm. Calcule o RAIO. (1º: d = C ÷ 3,14; 2º: r = d ÷ 2 — ou direto: r = C ÷ 6,28)`, rodaSVG7('prato', 'C', `${pi100(C100)} cm`), { modo: 'r314', C100 }, `iv3${r}`);
+};
+C.g7_inverso = m => m.modo === 'd3' ? nD(m.C3 / 3) + ' cm' : m.modo === 'd314' ? nD(m.C100 / 314) + ' cm' : nD(m.C100 / 628) + ' cm';
+
 
 /* =========================================================================
    CATÁLOGO DA TRILHA (ordem = ordem de subida)
@@ -10887,6 +11477,64 @@ DICA.abreAng6 = m => m.graus ? `Ponha o 0 do transferidor no lado azul e vá abr
     : m.modo === 'regra' || m.modo === 'volta' ? 'De cada vértice saem (lados − 3) diagonais. Multiplique pelos lados e divida por 2.' : 'De um vértice não sai diagonal para ele mesmo nem para os 2 vizinhos: lados − 3.';
   DICA.p7_poligono = m => m.modo === 'cada' ? 'Divida a soma pelo número de ângulos (todos são iguais).' : m.modo === 'soma' ? 'Tire 2 do número de lados e multiplique por 180°.' : 'Divida 360° pelo número de lados.';
   DICA.p7_circ = m => m.modo === 'r3' ? 'Diâmetro = 2 × raio. Depois multiplique por π.' : m.modo === 'volta' ? 'Divida o comprimento por 3,14. Dica: 31,4 ÷ 3,14 = 10.' : 'Multiplique o diâmetro por π. Com 3,14: × 10 anda a vírgula uma casa.';
+})();
+
+/* =========================================================================
+   7º ANO — registra os 18 geradores de geometria com figura (t2o_geo7b)
+   · Entram juntos, em ordem, logo DEPOIS de p7_circ (fim da geometria/medidas
+     do 7º ano). São degraus do 7º ano: turma do 6º não chega neles.
+   · Só acrescenta: índices renumerados (o progresso dos alunos é por id).
+========================================================================= */
+(function(){
+  const L7 = [
+    ['g7_retas', 'Posição de retas (mapa de ruas)', 'EF06MA22'],
+    ['g7_relogio', 'Ângulos no relógio (hora exata)', 'EF06MA27 · EF06MA25'],
+    ['g7_pizza', 'Ângulo de cada fatia (360° ÷ n)', 'EF06MA27'],
+    ['g7_escada', 'Ângulos complementares (escada na parede)', 'EF07MA23 · EF06MA27'],
+    ['g7_tesoura', 'Ângulos opostos pelo vértice (tesoura)', 'EF07MA23'],
+    ['g7_rampa', 'Ângulos suplementares (rampa)', 'EF07MA23 · EF06MA27'],
+    ['g7_trilhos', 'Paralelas cortadas por transversal (trilhos)', 'EF07MA23'],
+    ['g7_triang3', 'Terceiro ângulo do triângulo (soma 180°)', 'EF07MA24'],
+    ['g7_classTri', 'Classificar triângulos (lados e ângulos)', 'EF07MA24 · EF06MA19'],
+    ['g7_poliNome', 'Polígonos: nome, lados e vértices', 'EF06MA18'],
+    ['g7_quadril', 'Classificar quadriláteros', 'EF06MA18 · EF06MA20'],
+    ['g7_perimetro', 'Perímetro (horta, terreno, quadra)', 'EF07MA29 · EF06MA28'],
+    ['g7_circCirculo', 'Circunferência × círculo', 'EF07MA22'],
+    ['g7_elementos', 'Elementos: raio, diâmetro, corda, arco e flecha', 'EF07MA22'],
+    ['g7_raioDiam', 'Raio e diâmetro', 'EF07MA22'],
+    ['g7_comprimento', 'Comprimento da circunferência (C = 2·π·r)', 'EF07MA33'],
+    ['g7_voltas', 'Voltas na pista (comprimento × voltas)', 'EF07MA33'],
+    ['g7_inverso', 'Do comprimento ao diâmetro e ao raio', 'EF07MA33'],
+  ];
+  let pos = CAT.findIndex(x => x.id === 'p7_circ'); if(pos < 0) CAT.forEach((x, i) => { if(x.ano <= 7) pos = i; });
+  L7.forEach(([id, nome, bncc]) => {
+    if(POR_ID[id] || typeof G[id] !== 'function') return;
+    const d = { id, ano: 7, un: /circ|raio|compr|volta|inverso|elem/i.test(id) ? 'Grandezas e medidas' : 'Geometria', bncc, nome, t: 1.6 };
+    pos++; CAT.splice(pos, 0, d);
+    d.anoOrig = 7; d.prov = false; POR_ID[id] = d;
+    TYPE_LABELS[id] = `7º · ${nome}`; TYPE_TIME_FACTOR[id] = d.t;
+  });
+  CAT.forEach((x, i) => { x.i = i; x.ordem = i; });
+  Object.assign(DICA, {
+    g7_retas: () => 'Paralelas nunca se cruzam. Concorrentes se cruzam. Perpendiculares se cruzam formando 90°.',
+    g7_relogio: m => m.modo === 'tipo' ? 'Cada número do relógio vale 30°. Conte os números entre os ponteiros: menos de 3 = agudo, 3 = reto, 6 = raso.' : m.modo === 'maior' ? 'Ângulo maior = 360° − ângulo menor.' : 'Conte quantos números há entre os ponteiros e multiplique por 30°.',
+    g7_pizza: m => m.k > 1 ? `Ângulo de 1 fatia = 360° ÷ ${m.nf}. Depois multiplique pelas fatias comidas.` : `A pizza inteira é 360°. Divida por ${m.nf}.`,
+    g7_escada: m => m.modo === 'comp' ? 'A escada, a parede e o chão formam um canto de 90°: x = 90° − o ângulo do chão.' : 'Primeiro ache o ângulo com o chão (90° − parede). O ângulo de fora completa 180°.',
+    g7_tesoura: m => m.modo === 'opv' ? 'Ângulos opostos pelo vértice têm a MESMA medida.' : m.modo === 'adj' ? 'Lâmina e cabo vizinhos formam uma reta: somam 180°.' : 'Divida a soma por 2 para achar cada um; depois faça 180° menos ele.',
+    g7_rampa: m => m.b ? 'Some os ângulos que você conhece e tire de 180°.' : 'Ângulos sobre uma reta somam 180°: x = 180° − o ângulo dado.',
+    g7_trilhos: () => 'Nas paralelas, os ângulos ficam iguais ou somam 180°. Se os dois são "fechados" (agudos) ou os dois "abertos" (obtusos), são iguais.',
+    g7_triang3: m => m.iso !== undefined ? 'Tire o ângulo do topo de 180° e divida o resto por 2.' : 'Some os dois ângulos que você conhece e tire de 180°.',
+    g7_classTri: m => m.q === 'ang' ? 'Olhe o MAIOR ângulo: menor que 90° = acutângulo; 90° = retângulo; maior que 90° = obtusângulo.' : 'Tracinhos iguais = lados iguais. 3 iguais = equilátero; 2 = isósceles; nenhum = escaleno.',
+    g7_poliNome: () => '3 lados: triângulo · 4: quadrilátero · 5: pentágono · 6: hexágono · 7: heptágono · 8: octógono · 9: eneágono · 10: decágono. Lados = vértices.',
+    g7_quadril: () => 'Quadrado: 4 lados iguais e 4 retos. Retângulo: 4 retos. Losango: 4 lados iguais. Paralelogramo: lados opostos paralelos. Trapézio: só 1 par paralelo.',
+    g7_perimetro: m => m.voltas ? 'Some todos os lados (perímetro) e depois multiplique pelo número de voltas.' : 'Perímetro é o contorno: some TODOS os lados.',
+    g7_circCirculo: () => 'Circunferência é só a linha do contorno. Círculo é a região de dentro (com o contorno).',
+    g7_elementos: () => 'Raio: centro até a curva. Diâmetro: passa pelo centro. Corda: liga dois pontos da curva. Arco: pedaço da curva. Flecha: do meio da corda até o arco.',
+    g7_raioDiam: m => m.Ltot ? 'Divida o total pelo número de pratos (diâmetro) e depois por 2 (raio).' : 'Diâmetro = 2 × raio. Raio = diâmetro ÷ 2.',
+    g7_comprimento: m => m.modo === 'd3' ? 'C = π · d: multiplique o diâmetro por 3.' : m.modo === 'r314' ? 'C = 2 · 3,14 · r = 6,28 · r.' : 'Ache o raio (d ÷ 2) e use C = 2 · 3,14 · r (dá o mesmo que 3,14 · d).',
+    g7_voltas: m => m.modo === 'pC' ? 'Multiplique o comprimento de 1 volta pelo número de voltas.' : 'Calcule 1 volta (π · d) e multiplique pelo número de voltas.',
+    g7_inverso: m => m.modo === 'r314' ? 'Divida o comprimento por 6,28 (= 2 · 3,14) para achar o raio.' : m.modo === 'd3' ? 'd = C ÷ 3.' : 'd = C ÷ 3,14. Dica: 31,4 ÷ 3,14 = 10.',
+  });
 })();
 
 
@@ -14014,6 +14662,7 @@ const TEMAS = {
   angulos: ['📐 Ângulos e retas', 'anguloReto4 pontoReta4 tiposAng6 abreAng6 transferidor giro6 paralPerp6 p7_ang p7_paral p7_triang p7_poligono geo8 paral9 circ9'],
   figuras: ['🔺 Figuras planas', 'formas figPlanas3 congruente3 simetria4 ampliacao poligonos triangulos quadrilateros p7_existe rigidez7 rotacao7 diagPoli7 partesCirc7 circunf7 quadProp8 tales9 semelh9 pitag9'],
   poligCirc: ['🔷 Polígonos e circunferência', 'poligonos triangulos quadrilateros diagPoli7 p7_triang p7_existe rigidez7 p7_poligono partesCirc7 circunf7 p7_circ'],
+  geo7: ['📐 Geometria do 7º (figuras)', 'g7_retas g7_relogio g7_pizza g7_escada g7_tesoura g7_rampa g7_trilhos g7_triang3 g7_classTri g7_poliNome g7_quadril g7_perimetro g7_circCirculo g7_elementos g7_raioDiam g7_comprimento g7_voltas g7_inverso'],
   espacial: ['🧊 Sólidos e vistas', 'solidos planif3 faces cubinhos vistas5 prismas6 vistas6 vistas9'],
   coord: ['🗺️ Localização e coordenadas', 'setas2 mapa2 plano vertices6 p6_coord transf7 retaEq8'],
   medidas: ['📏 Medidas', 'compara1 regua medidas2 reguaMm jarra balancaKg instrumento3 conversao5 p7_conversao volume7 vol8 volPC9 razao9'],
@@ -15967,7 +16616,7 @@ if(typeof window !== 'undefined') (() => {
 
   function ehPlano(q){
     if(!q || !q.image) return false;
-    if(q.trilha && IDS_PLANO.has(q.trilha.id)) return true;
+    if(q.trilha && (IDS_PLANO.has(q.trilha.id) || /^g7_/.test(q.trilha.id))) return true;
     return q.type === 'coordenadas';                              // jogo normal (fora da trilha)
   }
   function arrumar(q){
@@ -16106,7 +16755,7 @@ function potenciaGrande(t){
   return false;
 }
 function questaoPesada(q, nivel){
-  if(!q || !q.options) return false;
+  if(!q || !q.options || q.livre) return false;                        // q.livre: gerador já pensado para cálculo mental (π = 3,14 com números fáceis)
   const txt = String(q.text || '').replace(/<[^>]+>/g, ' ');
   const resp = String(q.options[q.correct != null ? q.correct : q.correctIndex] || '');
   if(potenciaGrande(txt)) return true;
