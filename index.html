@@ -16817,6 +16817,45 @@ if(typeof window !== 'undefined') (() => {
   };
 })();
 
+/* =========================================================================
+   ENTRADA ATRASADA NA CORRIDA
+   · Antes: na Corrida, quem chegava depois do início recebia "A partida já
+     começou. Aguarde a próxima." (no Treino já podia entrar).
+   · Agora também na Corrida o aluno entra com a partida rolando: passa pelas
+     mesmas regras de entrada (lista da turma, apelido, trilha), cai na equipe com
+     menos gente/pontos e começa com 0 pontos.
+   · Como funciona: durante o "join" desse aluno o jogo trata a sala como se ainda
+     estivesse no saguão (sem avisar os outros), depois volta para "jogando",
+     atualiza a pista e manda o estado — o aluno novo começa a jogar na hora.
+   Bloco novo: wrapper de app.hostPlayerJoin (por fora dos outros).
+========================================================================= */
+if(typeof window !== 'undefined') (() => {
+  const join0 = app.hostPlayerJoin;
+  app.hostPlayerJoin = function(msg){
+    const h = this.host;
+    if(!msg || !h || h.isDemo || (estado.cfg && estado.cfg.modo === 'treino') || h.phase !== 'playing' || h.players.find(p => p.id === msg.id)) return join0.apply(this, arguments);
+    const bc0 = this.broadcastState, rl0 = this.renderLobby;
+    let r;
+    try{
+      h.phase = 'lobby';
+      this.broadcastState = function(){};                     // não manda "saguão" para quem já está jogando
+      this.renderLobby = function(){};
+      r = join0.apply(this, arguments);
+    } finally {
+      h.phase = 'playing';
+      this.broadcastState = bc0; this.renderLobby = rl0;
+    }
+    const p = h.players.find(x => x.id === msg.id);
+    if(p){
+      try{ if(estado.snap && typeof registroDe === 'function'){ const rec = registroDe(p.name); estado.snap[normNome(p.name)] = rec ? CAT.filter(d => rec.deg[d.id] && rec.deg[d.id].dom).length : 0; } }catch(e){}
+      try{ this.renderRaceTrack(); }catch(e){}
+      try{ this.broadcastState(); }catch(e){}
+      try{ app.toast(`👋 <b>${esc(p.name)}</b> entrou com a partida em andamento`, 'info'); }catch(e){}
+    }
+    return r;
+  };
+})();
+
 return { CAT, POR_ID, LIMITE, dicaDe, fracEmPe, lacunas, G, C, REGRA, gerarQuestao, novoRegistro, iniciar, escolherFonte, registrar, resumo, estado, IMG, testarTrilha, alternativas };
 })();
 
