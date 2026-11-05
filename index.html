@@ -9762,14 +9762,14 @@ G.grandezas6 = n => {
   }
   if(tipo === 'receita'){
     const k = rnd(2, 9), g = pick([150, 200, 250, 300, 350, 400, 450, 500, 750]), tot = k * g;
-    const item = pick([['bolos', 'farinha'], ['pães', 'farinha'], ['tortas', 'açúcar'], ['pizzas', 'queijo']]);
+    const item = pick([['bolos', 'farinha', 'Cada um dos'], ['pães', 'farinha', 'Cada um dos'], ['tortas', 'açúcar', 'Cada uma das'], ['pizzas', 'queijo', 'Cada uma das']]);
     const aa = alt8({ t: `${nD(tot / 1000)} kg`, v: tot / 1000 }, [
       { t: `${nD(tot / 100)} kg`, v: tot / 100, erro: 'usou 1 kg = 100 g' },
       { t: `${nD(tot / 10000)} kg`, v: tot / 10000, erro: 'usou 1 kg = 10 000 g' },
       { t: `${nD(tot)} kg`, v: tot, erro: 'não converteu os gramas em quilos' },
       { t: `${nD((k + g) / 1000)} kg`, v: (k + g) / 1000, erro: 'somou em vez de multiplicar' },
       { t: `${nD(g / 1000)} kg`, v: g / 1000, erro: 'calculou para um só' }]);
-    return { ...aa, text: `Cada um dos ${item[0]} leva ${g} g de ${item[1]}. Quantos quilos de ${item[1]} são necessários para fazer ${k} ${item[0]}?`, meta: { k: 'receita', n: k, g }, chave: `g6k${k}-${g}` };
+    return { ...aa, text: `${item[2]} ${item[0]} leva ${g} g de ${item[1]}. Quantos quilos de ${item[1]} são necessários para fazer ${k} ${item[0]}?`, meta: { k: 'receita', n: k, g }, chave: `g6k${k}-${g}` };
   }
   if(tipo === 'cubos'){
     const a = rnd(2, 6), b = rnd(2, 6), c = rnd(2, 5), certa = a * b * c;
@@ -17120,6 +17120,730 @@ if(typeof window !== 'undefined') (() => {
   };
   /* o "➕ Incluir aluno" do painel também passa a dar a dica */
   estado.pedidos = pend;
+})();
+
+/* =========================================================================
+   NOME "EM USO" NÃO BLOQUEIA MAIS O ALUNO
+   · Problema: com a lista ligada, o nome de quem já entrou fica apagado (em uso).
+     Se o Chromebook do aluno reiniciou, a aba fechou ou ele trocou de computador,
+     ele voltava com outra identidade e não conseguia tocar no próprio nome.
+   · Agora o nome em uso aparece com 🔒 e pode ser tocado: "Esse nome já está
+     conectado. É você?" → [Sou eu, entrar aqui]. O professor passa o aluno para
+     o computador novo mantendo pontos, equipe e trilha; o computador antigo sai
+     ("Seu nome entrou em outro computador") e o professor vê um aviso.
+   Bloco novo: wrappers de desenharNomes, app.pub (aluno) e app.hostPlayerJoin.
+========================================================================= */
+if(typeof window !== 'undefined') (() => {
+  const st = document.createElement('style');
+  st.textContent = `
+  #trNomesAluno button.rn-usado{opacity:.75}
+  .rn-conf{margin-top:10px;background:rgba(180,83,9,.25);border:2px solid #fbbf24;border-radius:14px;padding:12px;text-align:center;font-weight:800;color:#fde68a}
+  .rn-conf .rn-bts{display:flex;gap:8px;margin-top:10px}
+  .rn-conf button{flex:1}`;
+  document.head.appendChild(st);
+
+  /* ---------- aluno ---------- */
+  const desenharNomesR = desenharNomes;
+  desenharNomes = function(m){
+    const r = desenharNomesR.apply(this, arguments);
+    try{
+      if(app.mode === 'teacher') return r;
+      const box = $('trNomesAluno'); if(!box || box.querySelector('.ap-box')) return r;
+      box.querySelectorAll('button[data-n][disabled]').forEach(b => { b.disabled = false; b.classList.add('rn-usado'); });
+    }catch(e){}
+    return r;
+  };
+  /* tocar num nome em uso: entra direto (sem perguntar); o professor passa o aluno para este computador */
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#trNomesAluno button.rn-usado[data-n]');
+    if(b) app._assumirNome = b.dataset.n;
+  }, true);
+  /* tela de saída com título certo para cada caso */
+  const kickR = app.playerGotKicked;
+  app.playerGotKicked = function(reason){
+    const r = kickR.apply(this, arguments);
+    try{ const tt = document.querySelector('#playerWait .tt'); if(tt && /usado agora/.test(reason || '')) tt.textContent = 'Nome em uso'; else if(tt && /outro computador/.test(reason || '')) tt.textContent = 'Você entrou em outro computador'; }catch(e){}
+    return r;
+  };
+  const pubR = app.pub;
+  app.pub = function(topic, obj, retain){
+    if(this.mode !== 'teacher' && obj && obj.type === 'join' && app._assumirNome && normNome(obj.name || '') === normNome(app._assumirNome)) obj = Object.assign({}, obj, { assumir: true });
+    return pubR.call(this, topic, obj, retain);
+  };
+
+  /* ---------- professor ---------- */
+  const visto = {};                                   // id → última mensagem recebida desse aluno
+  const onMsgR = app.onMessage;
+  app.onMessage = function(topic, msg){
+    if(this.mode === 'teacher' && msg && msg.id && /\/tohost$/.test(topic)) visto[msg.id] = Date.now();
+    return onMsgR.apply(this, arguments);
+  };
+  const joinR = app.hostPlayerJoin;
+  app.hostPlayerJoin = function(msg){
+    const h = this.host;
+    if(msg && msg.assumir && h && !h.isDemo && !h.players.find(p => p.id === msg.id)){
+      const velho = h.players.find(p => !p.isBot && normNome(p.name) === normNome(msg.name || ''));
+      if(velho && Date.now() - (visto[velho.id] || 0) < 25000){
+        // o outro computador está ativo agora: não tira ninguém (o aluno tocou no nome errado)
+        try{ this.pub(`${BASE}/${this.room}/to/${msg.id}`, { type: 'kick', reason: 'Esse nome está sendo usado agora em outro computador. Toque em "Entrar de novo" e escolha o seu nome.' }); }catch(e){}
+        return;
+      }
+      if(velho){
+        const idVelho = velho.id;
+        try{ this.pub(`${BASE}/${this.room}/to/${idVelho}`, { type: 'kick', reason: 'Seu nome entrou em outro computador.' }); }catch(e){}
+        velho.id = msg.id;                                                 // mesmo aluno: pontos, equipe e trilha continuam
+        ['enviado', 'hoje', 'alertas'].forEach(k => { const o = estado[k]; if(o && o[idVelho] !== undefined){ o[msg.id] = o[idVelho]; delete o[idVelho]; } });
+        if(estado.enviado) delete estado.enviado[msg.id];
+        try{ if(estado.cfg.on) enviarTrilha(velho); }catch(e){}
+        try{ publicarNomes(); }catch(e){}
+        try{ if(h.phase === 'lobby') this.renderLobby(); else this.renderRaceTrack(); }catch(e){}
+        try{ this.broadcastState(); }catch(e){}
+        try{ app.toast(`🔁 <b>${esc(velho.name)}</b> entrou em outro computador (o anterior saiu)`, 'info'); }catch(e){}
+        return;
+      }
+    }
+    return joinR.apply(this, arguments);
+  };
+})();
+
+/* =========================================================================
+   ENTRADA SEM TRAVA: CÓDIGO → PRÓXIMO → NOME (e entra na hora)
+   · Aluno: 1ª tela só com o código e o botão "Próximo ▶". Na 2ª tela, toca no
+     nome da lista (como antes; nome em uso tem 🔒 e pode ser retomado) ou, se
+     não achar, toca em "✍️ Não achei meu nome", escreve nome e sobrenome e
+     ENTRA NA HORA (aparece como "Carla M."). Ninguém fica esperando o professor.
+   · Professor: quem entrou fora da lista aparece num cartão no canto
+     "✍️ Carla M. entrou fora da lista (digitou: Carla Mendes)" com
+     [✅ Incluir na turma] · [🔗 É da lista: ▾] · [✕ Tirar da sala].
+     Incluir: vira aluno da turma (salvo na nuvem) e o progresso da aula continua.
+     É da lista: junta com o aluno escolhido (o progresso dos dois é somado).
+     Dá para resolver a qualquer momento da aula; o aluno continua jogando.
+   · O pedido do bloco t44 (esperar o professor) foi trocado por esta entrada direta.
+   Bloco novo: CSS, wrappers de desenharNomes, app.pub e app.hostPlayerJoin.
+========================================================================= */
+if(typeof window !== 'undefined') (() => {
+  const st = document.createElement('style');
+  st.textContent = `
+  body.ej-passo1 #trNomesAluno{display:none!important}
+  body.ej-passo1 #joinBtn, body.ej-passo1 .join-field:has(#joinName){display:none!important}
+  #ejProx{margin-top:12px;width:100%}
+  #trNomesAluno .pd-area{display:none!important}
+  .ej-area{margin-top:10px}
+  .ej-btn{width:100%;background:transparent;border:2px dashed #93c5fd;color:#bfdbfe;border-radius:12px;padding:10px;font-weight:900;font-size:16px;cursor:pointer}
+  .ej-form{background:rgba(30,64,175,.25);border:2px solid #60a5fa;border-radius:14px;padding:12px;text-align:left}
+  .ej-form b{display:block;margin-bottom:6px;color:#dbeafe}
+  .ej-form input{width:100%;font-size:18px;padding:10px;border-radius:10px;border:2px solid #93c5fd;margin-bottom:8px}
+  .ej-form .ej-er{color:#fca5a5;font-weight:800;min-height:18px;margin-bottom:6px}
+  .ej-form .ej-bts{display:flex;gap:8px}.ej-form .ej-bts button{flex:1}
+  .ej-busca{margin-top:12px;text-align:center;color:#93c5fd;font-weight:800}
+  #ejCartoes{position:fixed;right:14px;top:150px;z-index:500;display:flex;flex-direction:column;gap:10px;max-width:380px}
+  .ej-card{background:#1e3a8a;border:3px solid #fbbf24;border-radius:16px;padding:14px;color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+  .ej-card .ej-t{font-size:17px;font-weight:900;margin-bottom:2px}
+  .ej-card .ej-s{font-size:13px;color:#bfdbfe;margin-bottom:10px}
+  .ej-card .ej-l{display:flex;gap:6px;margin-top:6px}
+  .ej-card button,.ej-card select{width:auto!important;padding:8px 10px!important;font-size:14px!important;font-weight:800;border-radius:10px;cursor:pointer}
+  .ej-card .ej-inc{background:#16a34a;border:2px solid #bbf7d0;color:#fff;width:100%!important}
+  .ej-card select{flex:1;background:#0f172a;color:#fff;border:2px solid #93c5fd}
+  .ej-card .ej-lig{background:#2563eb;border:2px solid #bfdbfe;color:#fff}
+  .ej-card .ej-tir{background:transparent;border:2px solid #fca5a5;color:#fecaca;width:100%!important;margin-top:6px}`;
+  document.head.appendChild(st);
+
+  /* ================= ALUNO ================= */
+  const rotuloLocal = full => { const w = full.trim().split(/\s+/); const cap = s => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(); return `${cap(w[0]).slice(0, 12)} ${cap(w[w.length - 1]).charAt(0)}.`; };
+  let passo = 1, buscaT = null;
+  function telaEntrada(){ const j = $('playerJoin'); return j && !j.classList.contains('hidden') && app.mode !== 'teacher'; }
+  function botaoProximo(){
+    if(!telaEntrada()){ document.body.classList.remove('ej-passo1'); return; }
+    const jr = $('joinRoom'); if(!jr) return;
+    if(!$('ejProx')){
+      const b = document.createElement('button'); b.id = 'ejProx'; b.className = 'primary big'; b.type = 'button'; b.textContent = 'Próximo ▶';
+      const campo = jr.closest('.join-field') || jr; campo.after(b);
+      b.onclick = () => {
+        const cod = jr.value.trim().toUpperCase();
+        if(cod.length < 4){ const e = $('joinErr'); if(e) e.textContent = '⚠️ Digite o código completo (4 letras).'; return; }
+        passo = 2; document.body.classList.remove('ej-passo1'); b.style.display = 'none';
+        if(!$('trNomesAluno')){
+          let s = $('ejBusca'); if(!s){ s = document.createElement('div'); s.id = 'ejBusca'; s.className = 'ej-busca'; b.after(s); }
+          s.textContent = '🔎 Procurando a turma…';
+          clearTimeout(buscaT);
+          buscaT = setTimeout(() => { const x = $('ejBusca'); if(x) x.remove(); }, 1500);
+        }
+      };
+      jr.addEventListener('input', () => { if(passo === 2 && jr.value.trim().length < 4){ passo = 1; } });
+    }
+    const b = $('ejProx');
+    if(passo === 1){ document.body.classList.add('ej-passo1'); b.style.display = ''; }
+    else { document.body.classList.remove('ej-passo1'); b.style.display = 'none'; }
+  }
+  setInterval(botaoProximo, 400);
+  const desenharNomesE = desenharNomes;
+  desenharNomes = function(m){
+    const i0 = $('ejNome'), formAberto = !!i0, valor = i0 ? i0.value : '';
+    const r = desenharNomesE.apply(this, arguments);
+    try{
+      if(app.mode === 'teacher') return r;
+      const box = $('trNomesAluno'); const s = $('ejBusca'); if(box && s) s.remove();
+      if(box && m && m.bloqueio && !box.querySelector('.ap-box')){
+        let a = box.querySelector('.ej-area');
+        if(!a){ a = document.createElement('div'); a.className = 'ej-area'; box.appendChild(a); a.innerHTML = `<button class="ej-btn" data-ej="abrir">✍️ Não achei meu nome</button>`; }
+        if(formAberto){ abrirForm(a); const i = $('ejNome'); if(i) i.value = valor; }
+      }
+    }catch(e){}
+    return r;
+  };
+  function abrirForm(a){
+    a.innerHTML = `<div class="ej-form"><b>Escreva seu nome e sobrenome:</b><input id="ejNome" maxlength="40" autocomplete="off" placeholder="ex.: Maria Souza"><div class="ej-er" id="ejErro"></div>
+      <div class="ej-bts"><button class="primary" data-ej="entrar">▶ Entrar</button><button class="ghost" data-ej="voltar">Voltar</button></div></div>`;
+    setTimeout(() => { const i = $('ejNome'); if(i){ i.focus(); i.onkeydown = ev => { if(ev.key === 'Enter'){ ev.preventDefault(); entrarFora(); } }; } }, 30);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-ej]'); if(!b) return;
+    const box = $('trNomesAluno'); const a = box && box.querySelector('.ej-area'); if(!a) return;
+    e.stopPropagation();
+    if(b.dataset.ej === 'abrir') abrirForm(a);
+    else if(b.dataset.ej === 'voltar') a.innerHTML = `<button class="ej-btn" data-ej="abrir">✍️ Não achei meu nome</button>`;
+    else if(b.dataset.ej === 'entrar') entrarFora();
+  }, true);
+  function entrarFora(){
+    const i = $('ejNome'); if(!i) return;
+    const nome = i.value.trim().replace(/\s+/g, ' ');
+    const er = msg => { const e = $('ejErro'); if(e) e.textContent = '⚠️ ' + msg; };
+    if(nome.split(' ').filter(w => w.length >= 2).length < 2) return er('Escreva o nome e o sobrenome.');
+    const R = rotuloLocal(nome);
+    const ck = checkName(R); if(!ck.ok) return er(ck.reason);
+    app._fora = { real: nome, rot: R };
+    app.apelidoEsc = '';
+    $('joinName').value = R;
+    pararNomes();
+    app.playerJoin();
+  }
+  const pubE = app.pub;
+  app.pub = function(topic, obj, retain){
+    if(this.mode !== 'teacher' && obj && obj.type === 'join' && app._fora && (normNome(obj.name || '') === normNome(app._fora.rot) || normNome(obj.name || '') === normNome(app.playerName || ''))) obj = Object.assign({}, obj, { fora: true, real: app._fora.real });
+    return pubE.call(this, topic, obj, retain);
+  };
+
+  /* ================= PROFESSOR ================= */
+  const reaisT = () => (estado.turma && estado.turma.reais) || {};
+  const nomeDeLista = R => (estado.cfg.nomes || []).some(n => normNome(n) === normNome(R));
+  function rotuloDe(full){ const n = normNome(full), Rs = reaisT(); return Object.keys(Rs).find(k => normNome(Rs[k]) === n) || (estado.cfg.nomes || []).find(k => normNome(k) === n) || null; }
+  function nomeLivre(R){
+    const ocupado = x => nomeDeLista(x) || app.host.players.some(p => normNome(p.name) === normNome(x));
+    if(!ocupado(R)) return R;
+    for(let k = 2; k < 50; k++){ const t = `${R} ${k}`; if(!ocupado(t)) return t; }
+    return R + ' ' + Date.now() % 1000;
+  }
+  function renomear(p, novo){
+    const kOld = normNome(p.name), kNew = normNome(novo);
+    if(kOld !== kNew){
+      const A = estado.turma.alunos, rOld = A[kOld], rNew = A[kNew];
+      const junto = typeof juntarRegistros === 'function' ? juntarRegistros(rNew, rOld) : (rNew || rOld);
+      if(junto){ junto.nome = novo; junto.chave = kNew; A[kNew] = junto; }
+      delete A[kOld];
+      if(estado.snap && estado.snap[kOld] !== undefined){ estado.snap[kNew] = estado.snap[kOld]; delete estado.snap[kOld]; }
+    }
+    p.name = novo; p._nomeFixo = novo;
+    salvarTurmaLocal();
+    try{ app.pub(`${BASE}/${app.room}/to/${p.id}`, { type: 'renomear', nome: novo }); }catch(e){}
+    try{ if(estado.cfg.on){ if(estado.enviado) delete estado.enviado[p.id]; setTimeout(() => enviarTrilha(p), 400); } }catch(e){}
+    try{ app.broadcastState(); publicarNomes(); }catch(e){}
+    try{ if(app.host.phase === 'lobby') app.renderLobby(); else app.renderRaceTrack(); }catch(e){}
+  }
+  function cartaoFora(p){
+    let box = $('ejCartoes'); if(!box){ box = document.createElement('div'); box.id = 'ejCartoes'; document.body.appendChild(box); }
+    let el = box.querySelector(`[data-ejid="${p.id}"]`); if(el) el.remove();
+    const usados = new Set(app.host.players.filter(x => x.id !== p.id).map(x => normNome(x.name)));
+    const livres = (estado.cfg.nomes || []).filter(n => !usados.has(normNome(n)));
+    const ja = rotuloDe(p.real || '');
+    el = document.createElement('div'); el.className = 'ej-card'; el.dataset.ejid = p.id;
+    el.innerHTML = `<div class="ej-t">✍️ ${esc(p.name)} entrou fora da lista</div><div class="ej-s">digitou: <b>${esc(p.real || p.name)}</b>${ja ? ` · parece ser <b>${esc(ja)}</b> da turma` : ''} · já está jogando</div>
+      <button class="ej-inc" data-eja="inc">✅ Incluir na turma como ${esc(p.real || p.name)}</button>
+      <div class="ej-l"><select data-ejsel>${['<option value="">🔗 É aluno da lista…</option>', ...livres.map(n => `<option value="${esc(n)}" ${ja && normNome(ja) === normNome(n) ? 'selected' : ''}>${esc(n)}${reaisT()[n] ? ' — ' + esc(reaisT()[n]) : ''}</option>`)].join('')}</select><button class="ej-lig" data-eja="lig">Juntar</button></div>
+      <button class="ej-tir" data-eja="tir">✕ Tirar da sala</button>`;
+    box.appendChild(el);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-eja]'); if(!b) return;
+    const el = b.closest('[data-ejid]'); const p = el && app.host.players.find(x => x.id === el.dataset.ejid);
+    if(!p){ if(el) el.remove(); return; }
+    if(b.dataset.eja === 'inc'){
+      const real = p.real || p.name;
+      if(!rotuloDe(real)){ estado.cfg.nomes = [...(estado.cfg.nomes || []), real]; try{ estado.normalizarNomes && estado.normalizarNomes(); }catch(err){} salvarCfg(); }
+      const R = rotuloDe(real) || p.name;
+      // o rótulo novo pode ter sido criado em cima do registro da aula (mesmo "Carla M."): nada a juntar
+      p.fora = false; renomear(p, R); el.remove();
+      app.toast(`✅ <b>${esc(real)}</b> agora é da turma (aparece como <b>${esc(R)}</b>)`, 'success');
+    } else if(b.dataset.eja === 'lig'){
+      const sel = el.querySelector('[data-ejsel]'); const R = sel && sel.value;
+      if(!R){ app.toast('Escolha o aluno da lista primeiro.', 'info'); return; }
+      p.fora = false; renomear(p, R); el.remove();
+      app.toast(`🔗 <b>${esc(p.real || '')}</b> foi juntado com <b>${esc(R)}</b>`, 'success');
+    } else if(b.dataset.eja === 'tir'){
+      el.remove(); try{ app.kickPlayer(p.id); }catch(err){}
+    }
+  });
+  const joinE = app.hostPlayerJoin;
+  app.hostPlayerJoin = function(msg){
+    const h = this.host;
+    if(!msg || !msg.fora || !h || h.isDemo || h.players.find(p => p.id === msg.id)) return joinE.apply(this, arguments);
+    // aluno escreveu o nome: entra na hora e já fica na turma (sem o professor precisar liberar)
+    const real = String(msg.real || msg.name || '').trim().slice(0, 40);
+    let R = rotuloDe(real);
+    if(!R && estado.cfg.lista){
+      estado.cfg.nomes = [...(estado.cfg.nomes || []), real];
+      try{ estado.normalizarNomes && estado.normalizarNomes(); }catch(e){}
+      salvarCfg(); salvarTurmaLocal();
+      R = rotuloDe(real);
+    }
+    if(!R || h.players.some(p => p.id !== msg.id && normNome(p.name) === normNome(R))) R = nomeLivre(String(msg.name || real).trim());
+    const m2 = Object.assign({}, msg, { name: R });
+    const lista0 = estado.cfg.lista; let r;
+    try{ if(!nomeDeLista(R)) estado.cfg.lista = false; r = joinE.call(this, m2); } finally { estado.cfg.lista = lista0; }
+    const p = h.players.find(x => x.id === msg.id);
+    if(p){
+      p._nomeFixo = R;
+      if(normNome(R) !== normNome(msg.name || '')) try{ this.pub(`${BASE}/${this.room}/to/${p.id}`, { type: 'renomear', nome: R }); }catch(e){}
+      try{ publicarNomes(); }catch(e){}
+      try{ app.toast(`➕ <b>${esc(real)}</b> entrou${nomeDeLista(R) ? ' e já está na turma' : ''}`, 'success'); }catch(e){}
+    }
+    return r;
+  };
+  /* "Você foi removido": botão para entrar de novo (volta para a tela do código, já preenchido) */
+  const kick0 = app.playerGotKicked;
+  app.playerGotKicked = function(reason){
+    const sala = this.room;
+    const r = kick0.apply(this, arguments);
+    try{
+      const w = $('playerWait'); if(w && !w.querySelector('#ejDeNovo')){
+        const b = document.createElement('button'); b.id = 'ejDeNovo'; b.className = 'primary big'; b.style.marginTop = '14px'; b.textContent = '🔁 Entrar de novo';
+        b.onclick = () => { try{ sessionStorage.removeItem('cgm_partida_aluno'); if(sala) sessionStorage.setItem('ej_cod', sala); }catch(e){} location.reload(); };
+        (w.querySelector('.p-wait') || w).appendChild(b);
+      }
+    }catch(e){}
+    return r;
+  };
+  try{ const c = sessionStorage.getItem('ej_cod'); if(c){ sessionStorage.removeItem('ej_cod'); setTimeout(() => { if(app.mode === 'teacher') return; const jr = $('joinRoom'); if(jr){ jr.value = c; jr.dispatchEvent(new Event('input', { bubbles: true })); } }, 600); } }catch(e){}
+  estado.entraJa = { cartaoFora, renomear };
+})();
+
+/* =========================================================================
+   ENTRADA GUIADA DO ALUNO: CÓDIGO → PRÓXIMO → NOME → APELIDO
+   · O campo "SEU NOME" e o botão "Entrar 🚀" nunca aparecem para o aluno.
+   · Tela 1: código + "Próximo ▶" (Enter no código também avança).
+   · Tela 2: toca no nome da lista, ou "✍️ Não achei meu nome" → escreve o
+     nome completo → "Próximo ▶".
+   · Tela 3: apelido (opcional) → "▶ Entrar". Agora vale também para quem
+     escreveu o nome (antes entrava direto, sem apelido).
+   · Se a lista não chegar em 8 s (sala sem lista ou código errado), aparece o
+     mesmo caminho "escrever nome completo → apelido", sem o campo antigo.
+   Bloco novo: CSS, ouvintes de captura em window, observador do formulário e
+   wrapper fino de desenharNomes (só anota se a sala veio sem lista).
+   Não mexe em t27/t45/t46: a entrada continua por app.playerJoin, com
+   app._fora (t46) e app.apelidoEsc (t27).
+========================================================================= */
+if(typeof window !== 'undefined') (() => {
+  const st = document.createElement('style');
+  st.textContent = `
+  body.eg-aluno #joinBtn, body.eg-aluno .join-field:has(#joinName){display:none!important}
+  body.eg-aluno #ejBusca{display:none!important}
+  #egBox{margin-top:12px}
+  #egBox .eg-busca{text-align:center;color:#93c5fd;font-weight:800;margin-bottom:10px}`;
+  document.head.appendChild(st);
+
+  const telaEntrada = () => { const j = $('playerJoin'); return !!j && !j.classList.contains('hidden') && app.mode !== 'teacher'; };
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+  const rotulo = full => { const w = full.trim().split(/\s+/); return `${cap(w[0]).slice(0, 12)} ${cap(w[w.length - 1]).charAt(0)}.`; };   // igual ao t46
+  const ultMsg = () => (window.__ent2 && window.__ent2.ultMsg) || {};
+
+  function validar(txt){
+    const nome = String(txt || '').trim().replace(/\s+/g, ' ');
+    if(nome.split(' ').filter(w => w.length >= 2).length < 2) return { erro: 'Escreva o nome e o sobrenome.' };
+    const R = rotulo(nome); const ck = checkName(R);
+    if(!ck.ok) return { erro: ck.reason };
+    return { real: nome, R };
+  }
+
+  /* tela 3 para quem escreveu o nome */
+  function telaApelido(box, v, voltar){
+    const m = ultMsg();
+    const outros = new Set([...(m.nomes || []).map(normNome), ...Object.values(m.ap || {}).map(normNome)]);
+    outros.delete(normNome(v.R));
+    box.innerHTML = `<div class="ap-box">
+      <div class="ap-eu">Você é <b>${esc(v.real)}</b></div>
+      <div class="ap-tx">Quer um apelido no jogo? (não precisa)</div>
+      <input id="egAp" maxlength="15" autocomplete="off" spellcheck="false" placeholder="apelido (opcional)">
+      <div class="ap-er" id="egApErro"></div>
+      <div class="ap-bts"><button class="primary big" id="egEntrar" type="button">▶ Entrar</button>
+        <button class="ap-volta" id="egVolta" type="button">↩ corrigir meu nome</button></div></div>`;
+    const entrar = () => {
+      const a = String($('egAp').value || '').trim().replace(/\s+/g, ' ');
+      if(a){
+        const ck = checkName(a);
+        const er = !ck.ok ? ck.reason : outros.has(normNome(a)) ? 'Esse apelido já é de um colega. Escolha outro.' : '';
+        if(er){ $('egApErro').textContent = '⚠️ ' + er; return; }
+      }
+      app._fora = { real: v.real, rot: v.R };
+      app.apelidoEsc = a;
+      $('joinName').value = v.R;
+      const eg = $('egBox'); if(eg) eg.remove();
+      pararNomes();
+      app.playerJoin();
+    };
+    $('egEntrar').onclick = entrar;
+    $('egVolta').onclick = voltar;
+    $('egAp').onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); entrar(); } };
+    setTimeout(() => { const i = $('egAp'); if(i) i.focus(); }, 50);
+  }
+
+  /* lista chegou: o "▶ Entrar" do formulário do t46 vira "Próximo ▶" e leva ao apelido */
+  function listaParaApelido(){
+    const i = $('ejNome'), box = $('trNomesAluno'); if(!i || !box) return;
+    const v = validar(i.value);
+    if(v.erro){ const e = $('ejErro'); if(e) e.textContent = '⚠️ ' + v.erro; return; }
+    telaApelido(box, v, () => {
+      box.innerHTML = '';
+      desenharNomes(ultMsg());
+      const ab = box.querySelector('[data-ej="abrir"]'); if(ab) ab.click();
+      setTimeout(() => { const n = $('ejNome'); if(n) n.value = v.real; }, 60);
+    });
+  }
+  function rotularForm(){
+    const b = document.querySelector('#trNomesAluno [data-ej="entrar"]');
+    if(b && b.textContent !== 'Próximo ▶') b.textContent = 'Próximo ▶';
+    const t = document.querySelector('#trNomesAluno .ej-form > b');
+    if(t && t.textContent !== 'Escreva seu nome completo:') t.textContent = 'Escreva seu nome completo:';
+  }
+  try{ new MutationObserver(rotularForm).observe(document.body, { childList: true, subtree: true }); }catch(e){}
+
+  /* sem lista: caixa própria com o mesmo caminho */
+  let vazia = null;                                   // código da sala que respondeu sem lista de nomes
+  const semLista = () => !!vazia && vazia === listaNomes.sala;
+  const desenharNomesG = desenharNomes;
+  desenharNomes = function(m){ vazia = (m && (!m.nomes || !m.nomes.length)) ? listaNomes.sala : null; return desenharNomesG.apply(this, arguments); };
+  function botaoLivre(eg){
+    eg.innerHTML = `<div class="eg-busca">${semLista() ? '📝 Esta sala não tem lista de nomes.' : '🔎 Não achei a lista da turma. Confira o código.'}</div><div class="ej-area"><button class="ej-btn" type="button" id="egAbrir">✍️ Escrever meu nome completo</button></div>`;
+  }
+  function formLivre(eg, valor){
+    eg.innerHTML = `<div class="ej-form"><b>Escreva seu nome completo:</b><input id="egNome" maxlength="40" autocomplete="off" placeholder="ex.: Maria Souza"><div class="ej-er" id="egErro"></div>
+      <div class="ej-bts"><button class="primary" type="button" id="egOk">Próximo ▶</button><button class="ghost" type="button" id="egVoltar">Voltar</button></div></div>`;
+    const i = $('egNome'); if(valor) i.value = valor;
+    setTimeout(() => { const n = $('egNome'); if(n) n.focus(); }, 30);
+  }
+  function livreParaApelido(eg){
+    const i = $('egNome'); if(!i) return;
+    const v = validar(i.value);
+    if(v.erro){ $('egErro').textContent = '⚠️ ' + v.erro; return; }
+    telaApelido(eg, v, () => formLivre(eg, v.real));
+  }
+
+  let desde = 0;
+  function cuidar(){
+    const on = telaEntrada();
+    document.body.classList.toggle('eg-aluno', on);
+    let eg = $('egBox');
+    if(!on){ if(eg) eg.remove(); desde = 0; return; }
+    const prox = $('ejProx');
+    const passo2 = !!prox && prox.style.display === 'none' && !document.body.classList.contains('ej-passo1');
+    const temLista = !!$('trNomesAluno');
+    if(!passo2){ if(eg) eg.remove(); desde = 0; return; }
+    if(temLista){ if(eg && !eg.querySelector('.ap-box, #egNome')) eg.remove(); desde = 0; return; }
+    if(!eg){
+      eg = document.createElement('div'); eg.id = 'egBox'; prox.after(eg);
+      eg.innerHTML = `<div class="eg-busca">🔎 Procurando a turma…</div>`;
+      eg.onclick = e => {
+        const b = e.target.closest && e.target.closest('button'); if(!b) return;
+        if(b.id === 'egAbrir') formLivre(eg);
+        else if(b.id === 'egOk') livreParaApelido(eg);
+        else if(b.id === 'egVoltar') botaoLivre(eg);
+      };
+      desde = Date.now();
+    }
+    if((semLista() || (desde && Date.now() - desde > 8000)) && !eg.querySelector('.ej-btn, .ej-form, .ap-box')) botaoLivre(eg);
+  }
+  setInterval(cuidar, 400);
+  try{ cuidar(); }catch(e){}
+
+  window.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#trNomesAluno [data-ej="entrar"]'); if(!b) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    listaParaApelido();
+  }, true);
+  window.addEventListener('keydown', e => {
+    if(e.key !== 'Enter' || !e.target) return;
+    const id = e.target.id;
+    if(id === 'ejNome'){ e.stopImmediatePropagation(); e.preventDefault(); listaParaApelido(); }
+    else if(id === 'egNome'){ e.stopImmediatePropagation(); e.preventDefault(); const eg = $('egBox'); if(eg) livreParaApelido(eg); }
+    else if(id === 'joinRoom' && telaEntrada()){
+      const p = $('ejProx');
+      if(p && p.style.display !== 'none'){ e.stopImmediatePropagation(); e.preventDefault(); p.click(); }
+    }
+  }, true);
+})();
+
+/* =========================================================================
+   ENTRADA MAIS FIRME: menos "Sala não encontrada" / "Você foi removido" /
+   espera que não acaba, quando 20-30 Chromebooks entram juntos no início
+   da aula.
+
+   1) HOST: broadcastState() juntava um "tsunami" de publicações — cada
+      aluno que entra chama broadcastState (e t11_rede ainda publica essa
+      mesma mensagem nos 2 servidores reserva). Com a turma toda entrando
+      em poucos segundos, isso é dezenas de publicações MQTT em sequência,
+      atrasando a confirmação de quem acabou de entrar. Agora as chamadas
+      que chegam a menos de 350 ms uma da outra são juntadas numa só
+      (a última, que já tem todo mundo).
+   2) ALUNO: o relógio de 5 s que mostra "Sala não encontrada" conta a
+      partir do pedido de entrada, não da conexão — numa rede carregada
+      o MQTT ainda podia estar conectando aos 5 s, e a tela de erro
+      aparecia com a sala existindo e o professor já com ela aberta. Esse
+      relógio é armado DENTRO de uma função assíncrona do jogo (não dá
+      para simplesmente cancelá-lo de fora no instante certo). Em vez de
+      brigar com ele, fica-se de olho na tela: se "Sala não encontrada"
+      aparecer antes de 18 s desde o pedido de entrada, a mensagem volta a
+      ser "Conectando…" e o pedido é reenviado — só depois de 18 s sem
+      resposta nenhuma a tela de erro fica de pé. Fora do caso de sala de
+      código fixo (que o t27 já trata com espera própria).
+   3) "Você foi removido" aparecia até quando não foi o professor quem
+      tirou o aluno (corrida que já começou, nome fora da lista). Só o
+      título muda, para não parecer que o professor agiu quando foi o
+      sistema. Os casos de "nome em uso" (t45) e o botão "Entrar de novo"
+      (t46) continuam do jeito que já estavam.
+   Bloco novo: embrulha broadcastState, playerJoin e playerGotKicked.
+   Nada do t11 (rede), t27 (sala fixa), t45/t46 (nome em uso/entrar na
+   hora) é reescrito — só mais uma camada por cima.
+========================================================================= */
+(() => {
+  if(typeof app === 'undefined') return;
+
+  /* ---------- 1) host: uma só transmissão por rajada de entradas ---------- */
+  const broadcastState0 = app.broadcastState;
+  const JANELA_BC = 350;
+  let bcPendente = false, bcUltimo = 0;
+  app.broadcastState = function(){
+    if(this.mode !== 'teacher' || this.host.isDemo) return broadcastState0.apply(this, arguments);
+    const agora = Date.now();
+    if(bcPendente) return;                             // já tem uma chamada agendada; essa vai pegar o estado mais novo
+    if(agora - bcUltimo >= JANELA_BC){ bcUltimo = agora; return broadcastState0.apply(this, arguments); }
+    bcPendente = true;
+    setTimeout(() => { bcPendente = false; bcUltimo = Date.now(); try{ broadcastState0.apply(app, arguments); }catch(e){} }, JANELA_BC - (agora - bcUltimo));
+  };
+
+  /* ---------- 2) aluno: mais paciência antes de "Sala não encontrada" ---------- */
+  const playerJoin0 = app.playerJoin;                  // já inclui o embrulho do t27 (sala de código fixo)
+  let sessaoEg = 0;                                     // identifica cada chamada a playerJoin; uma chamada nova
+                                                         // faz a vigília da chamada anterior parar sozinha
+  app.playerJoin = function(){
+    const r = playerJoin0.apply(this, arguments);
+    const sala = this.room;
+    const ent = window.__ent2;
+    if(ent && ent.salaFixa && ent.salaFixa[sala]) return r;   // t27 já cuida desse caso, com a mensagem própria
+    const minhaSessao = ++sessaoEg;
+    const t0 = Date.now(), LIMITE = 18000, PASSO = 1000;
+    const vigiar = () => {
+      if(sessaoEg !== minhaSessao) return;                       // veio um playerJoin mais novo: essa linha morreu
+      if(this.room !== sala || this.mode !== 'student') return;  // trocou de sala ou saiu
+      if(this.player.gotState) return;                           // já conectou normalmente
+      const decorrido = Date.now() - t0, w = $('playerWait');
+      const telaErro = w && /Sala não encontrada/.test(w.textContent || '');
+      if(decorrido < LIMITE){
+        if(telaErro){                                            // o relógio de 5s do jogo já mostrou o erro: adia
+                                                                   // (refaz a mesma estrutura da tela original — não um
+                                                                   // resumo — porque playerReceiveState ainda vai
+                                                                   // procurar #pRoomLabel/#pTeamLabel/#pWaitTitle/etc.
+                                                                   // se a conexão vingar depois)
+          w.innerHTML = `<div class="p-top">
+              <span class="team" id="pTeamLabel">—</span>
+              <span class="room" id="pRoomLabel">${esc(sala)}</span>
+            </div>
+            <div class="p-wait">
+              <span class="em">🔌</span>
+              <div class="tt" id="pWaitTitle">Conectando…</div>
+              <div class="ds" id="pWaitSub">Tentando falar com a sala. Pode levar alguns segundos.</div>
+              <div id="pTeamBadgeWrap"></div>
+            </div>`;
+        }
+        if((telaErro || decorrido % 3000 < PASSO) && this.mqtt && this.mqtt.connected){
+          try{ this.pub(`${BASE}/${sala}/tohost`, { type: 'join', id: this.playerId, name: this.playerName }); }catch(e){}
+        }
+        setTimeout(vigiar, PASSO);
+      } else if(!telaErro && w){                                  // 18s esgotados e nada: aí sim mostra o erro de vez
+        w.innerHTML = `<div class="p-top">
+            <span class="team" id="pTeamLabel">—</span>
+            <span class="room" id="pRoomLabel">${esc(sala)}</span>
+          </div>
+          <div class="p-wait">
+          <span class="em">😕</span>
+          <div class="tt" id="pWaitTitle">Sala não encontrada</div>
+          <div class="ds" id="pWaitSub">Confirme o código com o professor:<br>
+            <b style="color:#60a5fa;font-size:22px">${esc(sala)}</b></div>
+          <button class="primary" style="margin-top:24px" onclick="location.reload()">Tentar de novo</button>
+          <div id="pTeamBadgeWrap"></div>
+        </div>`;
+      }
+    };
+    setTimeout(vigiar, PASSO);
+    return r;
+  };
+
+  /* ---------- 3) título certo: nem sempre foi o professor ---------- */
+  const kick0 = app.playerGotKicked;                    // roda depois do t45/t46 (eles já ajustaram título e botão)
+  app.playerGotKicked = function(reason){
+    const r = kick0.apply(this, arguments);
+    try{
+      const tt = document.querySelector('#playerWait .tt');
+      if(tt){
+        if(/já começou/.test(reason || '')) tt.textContent = 'A corrida já começou';
+        else if(/só se entra tocando no seu nome/.test(reason || '')) tt.textContent = 'Nome não encontrado na turma';
+      }
+    }catch(e){}
+    return r;
+  };
+})();
+
+/* =========================================================================
+   🔍 PROCURAR SALA ABERTA: na tela do código, em vez de digitar, o aluno
+   toca em "Procurar sala aberta" e o jogo acha sozinho a sala que o
+   professor acabou de abrir — sem precisar do código.
+
+   Como funciona: enquanto a sala do professor está aberta (desde "Criar
+   sala" até o fim da partida), o computador do professor publica, a cada
+   4 s, um aviso curto num endereço próprio por sala (ex.: .../_abertas/
+   ABCD), sem nome de aluno nenhum — só o código, quantos alunos já
+   entraram e se a partida já começou. O aluno, ao tocar no botão, ouve
+   esse endereço por 4 s:
+     · achou 1 sala → preenche o código sozinho e já aperta Próximo ▶;
+     · achou mais de uma (duas salas abertas ao mesmo tempo na escola) →
+       mostra as duas para escolher;
+     · não achou nenhuma → avisa e o aluno digita o código como sempre.
+   Um aviso com mais de 20 s (sala que já fechou ou o professor recarregou
+   a página) não conta mais como aberta.
+
+   Único ponto de atenção: o servidor (broker.emqx.io) é público — qualquer
+   pessoa conectada a ele, não só os alunos da sala, consegue ver os
+   avisos e descobrir o código na hora (antes, precisava pelo menos
+   adivinhar as 4 letras). Isso não abre a corrida para gente de fora:
+   quem entra ainda passa pelas mesmas regras de sempre (lista de nomes da
+   turma, nome e sobrenome, etc.). É só uma porta a menos para adivinhar o
+   código, não uma porta nova para entrar sem nome.
+
+   Bloco novo: embrulha app.createRoom (professor) e mexe só na tela 1 do
+   aluno (t46/t47), sem tocar nelas.
+========================================================================= */
+if(typeof window !== 'undefined') (() => {
+  if(typeof app === 'undefined') return;
+  const FRESCOR = 20000;                                // aviso mais velho que isso não conta como "aberta agora"
+  const CICLO = 4000;                                    // de quanto em quanto tempo o professor reforça o aviso
+
+  /* ================= PROFESSOR: publica "esta sala está aberta" ================= */
+  if(app.createRoom){
+    const createRoom0 = app.createRoom;
+    let farolT = null;
+    app.createRoom = function(isDemo){
+      const r = createRoom0.apply(this, arguments);
+      clearInterval(farolT);
+      if(isDemo || !this.room) return r;
+      const sala = this.room;
+      const avisar = () => {
+        if(this.mode !== 'teacher' || this.room !== sala || this.host.isDemo || this.host.phase === 'end'){ clearInterval(farolT); return; }
+        if(!this.mqtt || !this.mqtt.connected) return false;             // ainda conectando: a próxima tentativa pega
+        try{ this.pub(`${BASE}/_abertas/${sala}`, { tipo: 'aberta', sala, ts: Date.now(), alunos: this.host.players.length, fase: this.host.phase }, true); }catch(e){}
+        return true;
+      };
+      if(!avisar()){                                                     // mqtt ainda conectando: tenta rápido até sair o 1º aviso
+        let n = 0; const rapido = setInterval(() => { if(avisar() || ++n > 20) clearInterval(rapido); }, 300);
+      }
+      farolT = setInterval(avisar, CICLO);
+      return r;
+    };
+    const endGame0 = app.endGame;
+    app.endGame = function(){
+      const sala = this.room, fim = this.host.phase !== 'end';
+      const r = endGame0.apply(this, arguments);
+      clearInterval(farolT);
+      if(fim && sala){                                   // apaga o aviso retido na hora — payload vazio de verdade, não '""'
+        const topico = `${BASE}/_abertas/${sala}`;
+        [this.mqtt, ...(this._extras || [])].forEach(c => { try{ if(c && c.connected) c.publish(topico, '', { qos: 0, retain: true }); }catch(e){} });
+      }
+      return r;
+    };
+  }
+
+  /* ================= ALUNO: botão "Procurar sala aberta" na tela 1 ================= */
+  if(typeof mqtt === 'undefined' || typeof BROKER === 'undefined') return;   // sem mqtt carregado ainda: nada a fazer
+  const st = document.createElement('style');
+  st.textContent = `
+  #farolBtn{width:100%;margin-top:10px;background:transparent;border:2px dashed #93c5fd;color:#bfdbfe;border-radius:12px;padding:10px;font-weight:900;font-size:15px;cursor:pointer}
+  #farolBtn:disabled{opacity:.6;cursor:default}
+  #farolMsg{margin-top:10px;text-align:center;color:#93c5fd;font-weight:800;font-size:14px}
+  #farolLista{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+  #farolLista button{width:100%;background:rgba(30,64,175,.35);border:2px solid #60a5fa;color:#fff;border-radius:10px;padding:10px;font-weight:800;cursor:pointer;text-align:left}`;
+  document.head.appendChild(st);
+
+  function telaEntrada(){ const j = $('playerJoin'); return j && !j.classList.contains('hidden') && app.mode !== 'teacher'; }
+  function emPasso1(){ const p = $('ejProx'); return !!p && p.style.display !== 'none'; }
+
+  function avisoFarol(txt){
+    let m = $('farolMsg'); const btn = $('farolBtn'); if(!btn) return;
+    if(!m){ m = document.createElement('div'); m.id = 'farolMsg'; btn.after(m); }
+    m.textContent = txt;
+    clearTimeout(avisoFarol._t); avisoFarol._t = setTimeout(() => { const x = $('farolMsg'); if(x) x.remove(); }, 4000);
+  }
+
+  function mostrarEscolha(lista){
+    const btn = $('farolBtn'); if(!btn) return;
+    let box = $('farolLista'); if(box) box.remove();
+    box = document.createElement('div'); box.id = 'farolLista'; btn.after(box);
+    lista.sort((a, b) => b.ts - a.ts).forEach(s => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.textContent = `Sala ${s.sala} · ${s.alunos} aluno${s.alunos === 1 ? '' : 's'}${s.fase === 'playing' ? ' · já começou' : ''}`;
+      b.onclick = () => {
+        box.remove();
+        const jr = $('joinRoom'); if(jr){ jr.value = s.sala; jr.dispatchEvent(new Event('input', { bubbles: true })); }
+        const p = $('ejProx'); if(p) setTimeout(() => p.click(), 50);
+      };
+      box.appendChild(b);
+    });
+  }
+
+  function procurar(){
+    const btn = $('farolBtn'); if(!btn || btn.disabled) return;
+    const original = btn.textContent;
+    btn.disabled = true; btn.textContent = '🔎 Procurando…';
+    const achadas = {};
+    let cli;
+    try{ cli = mqtt.connect(BROKER, { clientId: 'cgm_f_' + uid(), clean: true, keepalive: 15, reconnectPeriod: 2000, connectTimeout: 8000 }); }
+    catch(e){ btn.disabled = false; btn.textContent = original; avisoFarol('Não deu para procurar agora.'); return; }
+    let fechado = false;
+    const terminar = () => {
+      if(fechado) return; fechado = true;
+      try{ cli.end(true); }catch(e){}
+      btn.disabled = false; btn.textContent = original;
+      const lista = Object.values(achadas).filter(x => Date.now() - x.ts < FRESCOR);
+      if(lista.length === 0) avisoFarol('Nenhuma sala aberta agora. Peça o código ao professor.');
+      else if(lista.length === 1){
+        const jr = $('joinRoom'); if(jr){ jr.value = lista[0].sala; jr.dispatchEvent(new Event('input', { bubbles: true })); }
+        const p = $('ejProx'); if(p) setTimeout(() => p.click(), 50);
+      } else mostrarEscolha(lista);
+    };
+    try{
+      cli.on('connect', () => { try{ cli.subscribe(`${BASE}/_abertas/+`, { qos: 0 }); }catch(e){} });
+      cli.on('message', (topic, payload) => {
+        try{ const m = JSON.parse(payload.toString()); if(m && m.tipo === 'aberta' && m.sala) achadas[m.sala] = m; }catch(e){}
+      });
+      cli.on('error', () => {});
+    }catch(e){}
+    setTimeout(terminar, 4000);
+  }
+
+  function cuidar(){
+    if(!telaEntrada()){ const b = $('farolBtn'); if(b){ b.remove(); } const m = $('farolMsg'); if(m) m.remove(); const l = $('farolLista'); if(l) l.remove(); return; }
+    const prox = $('ejProx'); if(!prox) return;
+    let btn = $('farolBtn');
+    if(!btn){ btn = document.createElement('button'); btn.id = 'farolBtn'; btn.type = 'button'; btn.textContent = '🔍 Procurar sala aberta'; prox.after(btn); btn.onclick = procurar; }
+    btn.style.display = emPasso1() ? '' : 'none';
+    if(!emPasso1()){ const m = $('farolMsg'); if(m) m.remove(); const l = $('farolLista'); if(l) l.remove(); }
+  }
+  setInterval(cuidar, 400);
 })();
 
 return { CAT, POR_ID, LIMITE, dicaDe, fracEmPe, lacunas, G, C, REGRA, gerarQuestao, novoRegistro, iniciar, escolherFonte, registrar, resumo, estado, IMG, testarTrilha, alternativas };
