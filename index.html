@@ -6631,7 +6631,8 @@ G.perimArea5 = n => {
   let A, B, pede;
   if(n === 1){ const P = pick([10, 12, 14, 16]); const [w1, w2] = sortearAte(() => shuffle([...Array(P / 2 - 1).keys()].map(x => x + 1)).slice(0, 2), v => v[1] !== P / 2 - v[0] && Math.max(v[0], P / 2 - v[0], v[1], P / 2 - v[1]) <= 8); A = retCel(w1, P / 2 - w1); B = retCel(w2, P / 2 - w2); pede = 'area'; }
   else if(n === 2){ const Ar = pick([6, 8, 12, 16, 18]); const divs = [...Array(Ar).keys()].map(x => x + 1).filter(x => Ar % x === 0 && x <= Ar / x && Ar / x <= 9); const [a, b] = shuffle(divs).slice(0, 2); A = retCel(a, Ar / a); B = retCel(Ar / b, b); pede = 'perim'; }
-  else { const w = rnd(3, 4), h = rnd(3, 4); A = retCel(w, h).filter(([r, c]) => !(r === 0 && c === w - 1)); const Ar = w * h - 1; const div = [...Array(Ar).keys()].map(x => x + 1).filter(x => Ar % x === 0 && Ar / x <= 9 && x <= 9); const b = pick(div); B = retCel(b, Ar / b); pede = 'perim'; }
+  else { let w, h; do{ w = rnd(3, 4); h = rnd(3, 4); } while(w * h - 1 === 11);      // 11 é primo: não dá outra figura retangular com a mesma área (a figura B sumia)
+    A = retCel(w, h).filter(([r, c]) => !(r === 0 && c === w - 1)); const Ar = w * h - 1; const div = [...Array(Ar).keys()].map(x => x + 1).filter(x => Ar % x === 0 && Ar / x <= 9 && x <= 9); const b = pick(div); B = retCel(b, Ar / b); pede = 'perim'; }
   if(Math.random() < .5) [A, B] = [B, A];
   const med = cel => pede === 'area' ? cel.length : perimetroCel(cel);
   const mA = med(A), mB = med(B), mais = Math.random() < .6;
@@ -12270,6 +12271,7 @@ function problemaDa(q, id){
   if(nums.every(v => v !== null) && new Set(nums.map(v => v.toFixed(6))).size !== 4) return 'alternativa equivalente à certa';
   if(/NaN|undefined|Infinity|null|\[object/.test(q.text + ' ' + q.options.join(' ') + ' ' + (q.fala || ''))) return 'NaN/undefined no texto';
   if(q.image && !/^data:image\/svg\+xml/.test(q.image)) return 'imagem inválida';
+  if([q.image, ...(q.optImgs || [])].some(u => u && /NaN|Infinity|undefined/.test(decodeURIComponent(u).replace(/base64,[A-Za-z0-9+\/=]+/g, '')))) return 'figura com NaN/undefined';
   if(q.optImgs && (q.optImgs.length !== 4 || q.optImgs.some(u => !/^data:image\/svg\+xml/.test(u)))) return 'imagens das alternativas inválidas';
   if(!POR_ID[id].prov){
     if(q.options[q.correct] !== q.answer) return 'alternativa certa ≠ resposta';
@@ -16854,6 +16856,270 @@ if(typeof window !== 'undefined') (() => {
     }
     return r;
   };
+})();
+
+/* =========================================================================
+   UMA SÓ PÁGINA DE PROFESSOR POR SALA
+   · Problema: com a sala aberta em duas janelas/abas (ou no celular e no
+     computador), as duas respondiam aos alunos; a que o professor olhava
+     ficava com "0 alunos" e os alunos caíam na outra (ou eram recusados).
+   · Agora cada página de professor avisa a cada 4 s "estou com a sala X aberta
+     desde tal hora". Se aparecer OUTRA página com a mesma sala, a mais nova
+     fica com a sala e a mais antiga PARA (não recebe alunos, não manda estado)
+     e mostra um aviso vermelho: "Esta sala foi aberta em outra janela ou
+     aparelho" com os botões "Fechar esta" (volta ao início) e "Usar esta aqui".
+   Bloco novo: wrappers de app.onMessage e app.broadcastState + um aviso.
+========================================================================= */
+if(typeof window !== 'undefined') (() => {
+  const st = document.createElement('style');
+  st.textContent = `
+  #umaSalaAviso{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.88);display:flex;align-items:center;justify-content:center;padding:20px}
+  #umaSalaAviso .us-box{background:#7f1d1d;border:3px solid #fca5a5;border-radius:18px;max-width:560px;padding:24px;color:#fff;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+  #umaSalaAviso h2{margin:0 0 10px;font-size:26px}
+  #umaSalaAviso p{font-size:17px;line-height:1.45;margin:0 0 16px}
+  #umaSalaAviso .us-bts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  #umaSalaAviso button{width:auto!important;padding:12px 18px!important;font-size:16px!important;font-weight:900;border-radius:12px;cursor:pointer;border:2px solid #fff}
+  #umaSalaAviso .us-fechar{background:#fff;color:#7f1d1d}
+  #umaSalaAviso .us-usar{background:transparent;color:#fff}`;
+  document.head.appendChild(st);
+
+  const hid = 'h' + Math.random().toString(36).slice(2, 10);
+  const us = { sala: null, t0: 0, parado: false, inscritas: new WeakMap(), outro: null };
+  const topico = s => `${BASE}/${s}/hostping`;
+  const ativo = () => app.mode === 'teacher' && app.room && app.host && !app.host.isDemo;
+
+  function inscrever(){
+    const sala = app.room, t = topico(sala);
+    [app.mqtt, ...(app._extras || [])].forEach(c => {
+      if(!c || !c.connected) return;
+      if(us.inscritas.get(c) === t) return;
+      try{ c.subscribe(t, { qos: 0 }); us.inscritas.set(c, t); }catch(e){}
+    });
+  }
+  function aviso(){
+    if(document.getElementById('umaSalaAviso')) return;
+    const d = document.createElement('div'); d.id = 'umaSalaAviso';
+    d.innerHTML = `<div class="us-box"><h2>⚠️ Sala ${esc(us.sala || '')} aberta em outro lugar</h2>
+      <p>Esta sala foi aberta de novo em <b>outra janela, aba ou aparelho</b>. Os alunos estão indo para lá.<br>Esta janela <b>parou</b> para não atrapalhar.</p>
+      <div class="us-bts"><button class="us-fechar" data-us="fechar">Fechar esta (usar a outra)</button><button class="us-usar" data-us="usar">Usar esta aqui</button></div></div>`;
+    d.onclick = e => {
+      const b = e.target.closest('[data-us]'); if(!b) return;
+      if(b.dataset.us === 'usar'){ us.parado = false; us.t0 = Date.now(); d.remove(); pingar(); try{ app.broadcastState(); }catch(err){} try{ app.toast('Esta janela voltou a receber os alunos. Feche a outra.', 'info'); }catch(err){} }
+      else { d.remove(); us.parado = true; us.fechando = true; try{ app.room = null; }catch(err){} try{ location.reload(); }catch(err){} }
+    };
+    document.body.appendChild(d);
+  }
+  function pingar(){
+    if(!ativo() || us.parado) return;
+    try{ app.pub(topico(app.room), { type: 'hostping', hid, t0: us.t0, ts: Date.now() }); }catch(e){}
+  }
+  setInterval(() => {
+    if(!ativo()){ us.sala = null; return; }
+    if(us.sala !== app.room){ us.sala = app.room; us.t0 = Date.now(); us.parado = false; }
+    inscrever(); pingar();
+  }, 4000);
+
+  const onMessage0 = app.onMessage;
+  app.onMessage = function(topic, msg){
+    if(msg && msg.type === 'hostping'){
+      if(this.mode === 'teacher' && this.room && topic === topico(this.room) && msg.hid !== hid && !us.parado){
+        // a página aberta por último fica com a sala (empate: a de id maior)
+        const outraMaisNova = msg.t0 > us.t0 || (msg.t0 === us.t0 && msg.hid > hid);
+        if(outraMaisNova){ us.parado = true; aviso(); }
+      }
+      return;
+    }
+    if(us.parado && this.mode === 'teacher') return;               // parada: não atende ninguém
+    return onMessage0.apply(this, arguments);
+  };
+  const bc0 = app.broadcastState;
+  app.broadcastState = function(){ if(us.parado && this.mode === 'teacher') return; return bc0.apply(this, arguments); };
+  /* parada: não grava a partida salva do professor (senão a cópia desta janela, sem os alunos, passaria por cima da outra no "Retomar") */
+  try{
+    const set0 = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(k, v){ if(us.parado && k === 'cgm_partida_prof') return; return set0.call(this, k, v); };
+  }catch(e){}
+  window.addEventListener('beforeunload', e => { if(us.fechando){ e.stopImmediatePropagation(); } }, true);
+  estado.umaSala = us;
+})();
+
+/* =========================================================================
+   ALUNO NOVO: "NÃO ACHEI MEU NOME" → PEDIDO → PROFESSOR ACEITA COM 1 TOQUE
+   · Aluno: embaixo da lista de nomes aparece "🙋 Não achei meu nome". Ele digita
+     o nome e sobrenome e toca em "Pedir para entrar". Fica "⏳ Esperando o
+     professor aceitar…" e, quando o professor aceita, entra sozinho (vai direto
+     para a tela do apelido), sem precisar digitar o código de novo.
+   · Professor: aparece um cartão no canto da tela "🙋 Fulano pediu para entrar"
+     com [✅ Incluir na turma] e [✕ Recusar]. Incluir coloca o aluno na turma de
+     verdade (fica salvo na nuvem para as próximas aulas) e libera a entrada.
+     Se o nome já estava na turma (o aluno não se reconheceu no "Ana C."), o
+     cartão avisa e o botão vira [✅ É ele: liberar].
+   · Na rede circula só o nome digitado pelo aluno, uma vez, sem ficar guardado;
+     a lista continua mostrando só o rótulo ("Ana C.").
+   Bloco novo: wrappers de desenharNomes e app.onMessage + cartões.
+========================================================================= */
+if(typeof window !== 'undefined') (() => {
+  const st = document.createElement('style');
+  st.textContent = `
+  .pd-btn{margin-top:10px;width:100%;background:transparent;border:2px dashed #93c5fd;color:#bfdbfe;border-radius:12px;padding:10px;font-weight:900;font-size:16px;cursor:pointer}
+  .pd-form{margin-top:10px;background:rgba(30,64,175,.25);border:2px solid #60a5fa;border-radius:14px;padding:12px;text-align:left}
+  .pd-form b{display:block;margin-bottom:6px;color:#dbeafe}
+  .pd-form input{width:100%;font-size:18px;padding:10px;border-radius:10px;border:2px solid #93c5fd;margin-bottom:8px}
+  .pd-form .pd-er{color:#fca5a5;font-weight:800;min-height:18px;margin-bottom:6px}
+  .pd-form .pd-bts{display:flex;gap:8px}
+  .pd-form .pd-bts button{flex:1}
+  .pd-esp{margin-top:10px;font-size:17px;font-weight:900;color:#fde68a;text-align:center}
+  #pdCartoes{position:fixed;right:14px;top:150px;z-index:500;display:flex;flex-direction:column;gap:10px;max-width:360px}
+  .pd-card{background:#1e3a8a;border:3px solid #fbbf24;border-radius:16px;padding:14px;color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.5);animation:pdEntra .3s ease}
+  @keyframes pdEntra{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+  .pd-card .pd-t{font-size:18px;font-weight:900;margin-bottom:4px}
+  .pd-card .pd-s{font-size:14px;color:#bfdbfe;margin-bottom:10px}
+  .pd-card .pd-bts{display:flex;gap:8px}
+  .pd-card button{flex:1;width:auto!important;padding:10px!important;font-size:15px!important;font-weight:900;border-radius:10px;cursor:pointer}
+  .pd-card .pd-ok{background:#16a34a;border:2px solid #bbf7d0;color:#fff}
+  .pd-card .pd-no{background:transparent;border:2px solid #fca5a5;color:#fecaca}`;
+  document.head.appendChild(st);
+
+  const tPedido = s => `${BASE}/${s}/pedido`;
+  const tResp = s => `${BASE}/${s}/pedidoResp`;
+  const meu = { sala: null, nome: '', esperando: false, aceito: null, recusado: false };
+  const RECUSA = `<div class="pd-esp" style="color:#fca5a5">O professor não aceitou o pedido. Fale com ele.</div><button class="pd-btn" data-pd="abrir">🙋 Tentar de novo</button>`;
+
+  /* ================= ALUNO ================= */
+  function clientesLista(){ return (listaNomes.clis || (listaNomes.cli ? [listaNomes.cli] : [])).filter(Boolean); }
+  function publicarAluno(topico, obj){
+    clientesLista().forEach(c => { try{ if(c.connected) c.publish(topico, JSON.stringify(obj), { qos: 0 }); }catch(e){} });
+  }
+  function ouvirResposta(sala){
+    clientesLista().forEach(c => {
+      if(c._pdOuvindo === sala) return; c._pdOuvindo = sala;
+      try{ c.subscribe(tResp(sala), { qos: 0 }); }catch(e){}
+      c.on('message', (t, payload) => {
+        if(t !== tResp(meu.sala)) return;
+        let m; try{ m = JSON.parse(payload.toString()); }catch(e){ return; }
+        if(!m || m.id !== app.playerId || !meu.esperando) return;
+        meu.esperando = false;
+        if(m.ok){ meu.aceito = m.rotulo; tentarEntrar(); }
+        else { meu.recusado = true; const box = $('trNomesAluno'); const f = box && box.querySelector('.pd-area'); if(f) f.innerHTML = RECUSA; }
+      });
+    });
+  }
+  function tentarEntrar(){                      // a lista nova já chegou com o rótulo? toca no nome por ele
+    const R = meu.aceito; if(!R) return;
+    const box = $('trNomesAluno'); if(!box) return;
+    const b = [...box.querySelectorAll('button[data-n]')].find(x => normNome(x.dataset.n) === normNome(R) && !x.disabled);
+    if(b){ meu.aceito = null; b.click(); }
+    else { const f = box.querySelector('.pd-area'); if(f) f.innerHTML = '<div class="pd-esp">✅ Aceito! Entrando…</div>'; }
+  }
+  function areaPedido(box){
+    if(!box || box.querySelector('.ap-box')) return;
+    let a = box.querySelector('.pd-area');
+    if(!a){ a = document.createElement('div'); a.className = 'pd-area'; box.appendChild(a); }
+    if(meu.esperando){ a.innerHTML = `<div class="pd-esp">⏳ Pedido enviado. Esperando o professor aceitar…</div>`; return; }
+    if(!a.innerHTML) a.innerHTML = meu.recusado ? RECUSA : `<button class="pd-btn" data-pd="abrir">🙋 Não achei meu nome</button>`;
+  }
+  const desenharNomesP = desenharNomes;
+  desenharNomes = function(m){
+    const i0 = $('pdNome'), formAberto = !!i0, valor = i0 ? i0.value : '';
+    const r = desenharNomesP.apply(this, arguments);
+    try{
+      if(app.mode === 'teacher') return r;
+      meu.sala = listaNomes.sala;
+      const box = $('trNomesAluno');
+      if(box && m && m.bloqueio){
+        ouvirResposta(meu.sala); areaPedido(box);
+        if(formAberto && !meu.esperando && !$('pdNome')){ const ab = box.querySelector('[data-pd="abrir"]'); if(ab){ ab.click(); setTimeout(() => { const i = $('pdNome'); if(i) i.value = valor; }, 40); } }
+        if(meu.aceito) tentarEntrar();
+      }
+    }catch(e){}
+    return r;
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-pd]'); if(!b) return;
+    const box = $('trNomesAluno'); const a = box && box.querySelector('.pd-area'); if(!a) return;
+    e.stopPropagation();
+    if(b.dataset.pd === 'abrir'){
+      meu.recusado = false;
+      a.innerHTML = `<div class="pd-form"><b>Digite seu nome e sobrenome:</b><input id="pdNome" maxlength="40" autocomplete="off" placeholder="ex.: Maria Souza"><div class="pd-er" id="pdErro"></div>
+        <div class="pd-bts"><button class="primary" data-pd="enviar">Pedir para entrar</button><button class="ghost" data-pd="voltar">Voltar</button></div></div>`;
+      setTimeout(() => { const i = $('pdNome'); if(i){ i.focus(); i.onkeydown = ev => { if(ev.key === 'Enter'){ ev.preventDefault(); enviar(); } }; } }, 30);
+    } else if(b.dataset.pd === 'voltar'){ a.innerHTML = `<button class="pd-btn" data-pd="abrir">🙋 Não achei meu nome</button>`; }
+    else if(b.dataset.pd === 'enviar') enviar();
+  }, true);
+  function enviar(){
+    const i = $('pdNome'); if(!i) return;
+    const nome = i.value.trim().replace(/\s+/g, ' ');
+    const er = msg => { const e = $('pdErro'); if(e) e.textContent = '⚠️ ' + msg; };
+    if(nome.split(' ').filter(w => w.length >= 2).length < 2) return er('Escreva o nome e o sobrenome.');
+    const ck = checkName(nome.split(' ')[0]); if(!ck.ok) return er(ck.reason);
+    if(!clientesLista().some(c => c.connected)) return er('Sem conexão. Espere um pouco e tente de novo.');
+    meu.nome = nome; meu.esperando = true;
+    publicarAluno(tPedido(meu.sala), { type: 'pedido', id: app.playerId, nome, ts: Date.now() });
+    const box = $('trNomesAluno'); const a = box && box.querySelector('.pd-area');
+    if(a) a.innerHTML = `<div class="pd-esp">⏳ Pedido enviado. Esperando o professor aceitar…</div>`;
+    clearTimeout(meu.reenvio);
+    meu.reenvio = setTimeout(function de(){ if(meu.esperando){ publicarAluno(tPedido(meu.sala), { type: 'pedido', id: app.playerId, nome: meu.nome, ts: Date.now() }); meu.reenvio = setTimeout(de, 8000); } }, 5000);
+  }
+
+  /* ================= PROFESSOR ================= */
+  const pend = {};                                   // id → { nome, el }
+  const inscritas = new WeakMap();
+  setInterval(() => {
+    if(app.mode !== 'teacher' || !app.room || !app.host || app.host.isDemo) return;
+    const t = tPedido(app.room);
+    [app.mqtt, ...(app._extras || [])].forEach(c => { if(c && c.connected && inscritas.get(c) !== t){ try{ c.subscribe(t, { qos: 0 }); inscritas.set(c, t); }catch(e){} } });
+  }, 2000);
+  const reaisT = () => (estado.turma && estado.turma.reais) || {};
+  function rotuloDe(nome){
+    const n = normNome(nome), R = reaisT();
+    const r = Object.keys(R).find(k => normNome(R[k]) === n) || (estado.cfg.nomes || []).find(k => normNome(k) === n);
+    return r || null;
+  }
+  function responder(id, obj){ try{ app.pub(tResp(app.room), Object.assign({ type: 'pedidoResp', id }, obj)); }catch(e){} }
+  function cartao(id, nome){
+    let box = $('pdCartoes'); if(!box){ box = document.createElement('div'); box.id = 'pdCartoes'; document.body.appendChild(box); }
+    if(pend[id]){ pend[id].nome = nome; return; }
+    const ja = rotuloDe(nome);
+    const el = document.createElement('div'); el.className = 'pd-card';
+    el.innerHTML = `<div class="pd-t">🙋 ${esc(nome)} pediu para entrar</div><div class="pd-s">${ja ? `Esse nome já está na turma (aparece como <b>${esc(ja)}</b>).` : 'Não está na lista da turma.'}</div>
+      <div class="pd-bts"><button class="pd-ok" data-pdok="${esc(id)}">${ja ? '✅ É ele: liberar' : '✅ Incluir na turma'}</button><button class="pd-no" data-pdno="${esc(id)}">✕ Recusar</button></div>`;
+    box.appendChild(el); pend[id] = { nome, el };
+    try{ sndJoin(); }catch(e){}
+  }
+  function aceitar(id){
+    const p = pend[id]; if(!p) return;
+    let R = rotuloDe(p.nome);
+    if(!R){
+      estado.cfg.nomes = [...(estado.cfg.nomes || []), p.nome];
+      try{ estado.normalizarNomes && estado.normalizarNomes(); }catch(e){}
+      salvarCfg(); salvarTurmaLocal();
+      const ta = $('trNomes'); if(ta) ta.value = (estado.cfg.nomes || []).map(r => reaisT()[r] || r).join('\n');
+      R = rotuloDe(p.nome);
+    }
+    try{ publicarNomes(); }catch(e){}
+    responder(id, { ok: true, rotulo: R });
+    setTimeout(() => responder(id, { ok: true, rotulo: R }), 1500);      // repete: o celular pode ter perdido a 1ª
+    p.el.remove(); delete pend[id];
+    app.toast(`➕ <b>${esc(p.nome)}</b> entrou na turma${R && normNome(R) !== normNome(p.nome) ? ` (aparece como <b>${esc(R)}</b>)` : ''}`, 'success');
+  }
+  function recusar(id){ const p = pend[id]; if(!p) return; responder(id, { ok: false }); p.el.remove(); delete pend[id]; }
+  document.addEventListener('click', e => {
+    const ok = e.target.closest('[data-pdok]'), no = e.target.closest('[data-pdno]');
+    if(ok) aceitar(ok.dataset.pdok); else if(no) recusar(no.dataset.pdno);
+  });
+  const onMessageP = app.onMessage;
+  app.onMessage = function(topic, msg){
+    if(msg && msg.type === 'pedido'){
+      if(this.mode === 'teacher' && this.room && topic === tPedido(this.room) && !(estado.umaSala && estado.umaSala.parado) && msg.id && msg.nome){
+        if(Date.now() - (msg.ts || 0) < 10 * 60 * 1000) cartao(String(msg.id), String(msg.nome).slice(0, 40));
+      }
+      return;
+    }
+    if(msg && msg.type === 'pedidoResp') return;
+    return onMessageP.apply(this, arguments);
+  };
+  /* o "➕ Incluir aluno" do painel também passa a dar a dica */
+  estado.pedidos = pend;
 })();
 
 return { CAT, POR_ID, LIMITE, dicaDe, fracEmPe, lacunas, G, C, REGRA, gerarQuestao, novoRegistro, iniciar, escolherFonte, registrar, resumo, estado, IMG, testarTrilha, alternativas };
