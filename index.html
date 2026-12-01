@@ -18416,8 +18416,14 @@ if(typeof window !== 'undefined') (() => {
 
   /* modelos prontos: um toque monta a prova (o professor ainda pode mudar tudo) */
   const MODELOS = {
-    area7: { nome: 'Área (quadrado, retângulo e malha)', titulo: 'Avaliação de Área — 7º ano', itens: [['areaUnid6', 1, 1], ['areaUnid6', 2, 1], ['areaUnid6', 3, 1], ['areaMeio6', 1, 1], ['areaMeio6', 2, 1], ['areaRet6', 1, 2], ['areaRet6', 2, 2], ['areaRet6', 3, 1], ['areaComp6', 1, 1], ['areaComp6', 2, 1], ['areaComp6', 3, 1]] },
-    malha7: { nome: 'Área na malha (contagem)', titulo: 'Avaliação de Área na Malha', itens: [['areaUnid6', 1, 1], ['areaUnid6', 2, 1], ['areaUnid6', 3, 1], ['areaFalta6', 1, 1], ['areaFalta6', 2, 1], ['areaDif6', 1, 1], ['areaDif6', 2, 1], ['areaQual6', 1, 1], ['areaQual6', 2, 1], ['areaQual6', 3, 1], ['areaMeio6', 1, 1], ['areaMeio6', 2, 1], ['areaMeio6', 3, 1], ['areaFalta6', 3, 1]] },
+    area7: { nome: 'Área (malha, quadrado e retângulo)', titulo: 'Avaliação de Área — 7º ano', itens: [
+      ['areaUnid6', 1, 1], ['areaUnid6', 2, 1], ['areaUnid6', 3, 1],
+      ['areaFalta6', 1, 1], ['areaFalta6', 2, 1], ['areaFalta6', 3, 1],
+      ['areaDif6', 1, 1], ['areaDif6', 2, 1],
+      ['areaQual6', 1, 1], ['areaQual6', 2, 1], ['areaQual6', 3, 1],
+      ['areaMeio6', 1, 1], ['areaMeio6', 2, 1], ['areaMeio6', 3, 1],
+      ['areaRet6', 1, 2], ['areaRet6', 2, 2], ['areaRet6', 3, 1],
+      ['areaComp6', 1, 1], ['areaComp6', 2, 1], ['areaComp6', 3, 1]] },
   };
   let excl = null;      // atividades de arrastar não entram na prova
   const catalogo = () => {
