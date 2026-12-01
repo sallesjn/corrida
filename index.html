@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" translate="no" class="notranslate">
 <head>
 <meta charset="UTF-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>🏎️ Corrida Matemática</title>
 <style>
@@ -6968,7 +6969,7 @@ G.quadAmplia6 = n => {
   const [a1, a2] = k >= 1 ? [l, L] : [4, 2];
   const img = SVG(40 + (a1 + a2) * s + 80, 6 * s + 60, sq(20, a1, '#fde68a') + T(20 + a1 * s / 2, 6 * s + 50, 'antes', { fs: 18 }) + T(40 + a1 * s + 20, 20 + 3 * s, '→', { fs: 32 }) + sq(40 + a1 * s + 50, a2, '#bbf7d0') + T(40 + a1 * s + 50 + a2 * s / 2, 6 * s + 50, 'depois', { fs: 18 }));
   const verbo = k === 2 ? 'DOBROU' : k === 3 ? 'TRIPLICOU' : 'foi reduzido à METADE';
-  return { ...a, text: `O lado do quadrado ${verbo}. O que acontece com o ${oq}?`, image: svgURI(img), meta: { k, oq }, chave: `qa${k}${oq}` };
+  return { ...a, text: `O lado do quadrado ${verbo}. O que acontece com ${oq === 'ÁREA' ? 'a' : 'o'} ${oq}?`, image: svgURI(img), meta: { k, oq }, chave: `qa${k}${oq}` };
 };
 C.quadAmplia6 = m => {
   const l0 = 6, l1 = l0 * m.k, v0 = m.oq === 'ÁREA' ? l0 * l0 : 4 * l0, v1 = m.oq === 'ÁREA' ? l1 * l1 : 4 * l1, f = v1 / v0;
@@ -10453,7 +10454,7 @@ G.g7_perimetro = n => {
   let forma, ls, P, txtExtra = '', meta, img;
   const desenha = (forma, med) => {
     let o = `<rect width="400" height="330" fill="#f0fdf4"/>`;
-    if(forma === 'ret' || forma === 'quad'){ const w = forma === 'quad' ? 200 : 280, h = forma === 'quad' ? 200 : 160, x0 = 200 - w / 2, y0 = 165 - h / 2;
+    if(forma === 'ret' || forma === 'quad'){ const w = forma === 'quad' ? 200 : 240, h = forma === 'quad' ? 200 : 160, x0 = 200 - w / 2, y0 = 165 - h / 2;
       o += `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#bbf7d0" stroke="#166534" stroke-width="6"/>` + T(200, y0 - 12, med[0], { fs: 24, cor: G7.az }) + T(x0 - 14, 172, med[1], { fs: 24, cor: G7.az, anc: 'end' });
       if(forma === 'quad'){ [[200, y0], [200, y0 + h], [x0, 165], [x0 + w, 165]].forEach(([x, y], i) => { o += i < 2 ? `<line x1="${x}" y1="${y - 10}" x2="${x}" y2="${y + 10}" stroke="#111" stroke-width="4"/>` : `<line x1="${x - 10}" y1="${y}" x2="${x + 10}" y2="${y}" stroke="#111" stroke-width="4"/>`; }); }
     } else { const A = [60, 270], B = [340, 270], Cc = [150, 70];
@@ -10642,6 +10643,364 @@ G.g7_inverso = n => {
   return ret7(aa, `Use π = 3,14. O contorno da tampa mede ${pi100(C100)} cm. Calcule o RAIO. (1º: d = C ÷ 3,14; 2º: r = d ÷ 2 — ou direto: r = C ÷ 6,28)`, rodaSVG7('prato', 'C', `${pi100(C100)} cm`), { modo: 'r314', C100 }, `iv3${r}`);
 };
 C.g7_inverso = m => m.modo === 'd3' ? nD(m.C3 / 3) + ' cm' : m.modo === 'd314' ? nD(m.C100 / 314) + ' cm' : nD(m.C100 / 628) + ' cm';
+
+
+/* =========================================================================
+   ÁREA — do jeito que o professor passou no caderno (30/11/2026)
+   · areaUnid6: área na malha quando cada quadradinho vale 1, 2, 3… m² (ou cm²)
+   · areaMeio6: área na malha com meios quadradinhos (triângulos)
+   · areaRet6:  área do retângulo e do quadrado com as medidas (inteiras e com ,5)
+   · areaComp6: área de figuras formadas por retângulos (em L e em T)
+   Cada um com C[id](meta) refazendo a conta por outro caminho.
+========================================================================= */
+const MA6 = { verde: '#86efac', borda: '#166534', grade: '#cbd5e1', az: '#1d4ed8' };
+const unArea6 = n => n === 3 && Math.random() < 0.4 ? 'cm²' : 'm²';
+/* ---------- malha: desenha células (lista [x,y]) ---------- */
+function malhaSVG6(cel, cols, rows, legenda){
+  const s = Math.min(36, Math.floor(380 / cols)), x0 = 20, y0 = legenda ? 60 : 20;
+  let o = '';
+  for(let i = 0; i <= cols; i++) o += `<line x1="${x0 + i * s}" y1="${y0}" x2="${x0 + i * s}" y2="${y0 + rows * s}" stroke="${MA6.grade}" stroke-width="1.5"/>`;
+  for(let j = 0; j <= rows; j++) o += `<line x1="${x0}" y1="${y0 + j * s}" x2="${x0 + cols * s}" y2="${y0 + j * s}" stroke="${MA6.grade}" stroke-width="1.5"/>`;
+  cel.forEach(([x, y]) => { o += `<rect x="${x0 + x * s}" y="${y0 + y * s}" width="${s}" height="${s}" fill="${MA6.verde}" stroke="${MA6.borda}" stroke-width="1.5"/>`; });
+  const tem = (x, y) => cel.some(c => c[0] === x && c[1] === y);
+  cel.forEach(([x, y]) => {                                            // contorno grosso só na borda da figura
+    const X = x0 + x * s, Y = y0 + y * s;
+    if(!tem(x, y - 1)) o += `<line x1="${X}" y1="${Y}" x2="${X + s}" y2="${Y}" stroke="#111" stroke-width="4" stroke-linecap="round"/>`;
+    if(!tem(x, y + 1)) o += `<line x1="${X}" y1="${Y + s}" x2="${X + s}" y2="${Y + s}" stroke="#111" stroke-width="4" stroke-linecap="round"/>`;
+    if(!tem(x - 1, y)) o += `<line x1="${X}" y1="${Y}" x2="${X}" y2="${Y + s}" stroke="#111" stroke-width="4" stroke-linecap="round"/>`;
+    if(!tem(x + 1, y)) o += `<line x1="${X + s}" y1="${Y}" x2="${X + s}" y2="${Y + s}" stroke="#111" stroke-width="4" stroke-linecap="round"/>`;
+  });
+  if(legenda) o += `<rect x="${x0}" y="14" width="30" height="30" fill="${MA6.verde}" stroke="${MA6.borda}" stroke-width="2"/>` + T(x0 + 42, 38, legenda, { fs: 24, anc: 'start', cor: MA6.az });
+  return svgURI(SVG(x0 * 2 + cols * s, y0 + rows * s + 20, o));
+}
+const retCel6 = (x, y, w, h) => { const c = []; for(let i = 0; i < w; i++) for(let j = 0; j < h; j++) c.push([x + i, y + j]); return c; };
+const unir6 = (...ls) => { const k = new Set(), out = []; ls.flat().forEach(c => { const s = c.join(','); if(!k.has(s)){ k.add(s); out.push(c); } }); return out; };
+const perimCel6 = cel => { const k = new Set(cel.map(c => c.join(','))); let p = 0; cel.forEach(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { if(!k.has((x + dx) + ',' + (y + dy))) p++; })); return p; };
+
+/* 1. Cada quadradinho vale k */
+G.areaUnid6 = n => {
+  const k = n === 1 ? 1 : n === 2 ? pick([2, 3]) : pick([2, 3, 4, 5]), u = unArea6(n);
+  let cel;
+  if(n === 1){ const w = rnd(3, 6), h = rnd(2, 4); cel = retCel6(1, 1, w, h); }
+  else if(n === 2 && Math.random() < 0.5){ const w = rnd(3, 6), h = rnd(2, 4); cel = retCel6(1, 1, w, h); }
+  else {                                                               // em L ou em T (dois retângulos)
+    const w = rnd(4, 7), h = rnd(2, 3), w2 = rnd(1, Math.min(3, w - 1)), h2 = rnd(1, 3);
+    const dx = n === 3 && Math.random() < 0.5 ? Math.floor((w - w2) / 2) : pick([0, w - w2]);
+    cel = unir6(retCel6(1, 1, w, h), retCel6(1 + dx, 1 + h, w2, h2));
+  }
+  const cols = Math.max(...cel.map(c => c[0])) + 2, rows = Math.max(...cel.map(c => c[1])) + 2;
+  const q = cel.length, v = q * k, per = perimCel6(cel);
+  const erros = [{ v: q, erro: `contou os quadradinhos e esqueceu que cada um vale ${k} ${u}` }, { v: per * k, erro: 'contou o contorno (perímetro), não a parte de dentro' },
+    { v: (q + 1) * k, erro: 'contou um quadradinho a mais' }, { v: (q - 1) * k, erro: 'contou um quadradinho a menos' }, { v: q + k, erro: 'somou em vez de multiplicar' }];
+  const aa = alt7(v, ' ' + u, erros, k);
+  return { ...aa, text: `Cada quadradinho vale ${k} ${u}. Calcule a área da figura verde.`, image: malhaSVG6(cel, cols, rows, `= ${k} ${u}`), meta: { cel, k, u }, chave: `au${k}${cel.join('|')}`, livre: true };
+};
+C.areaUnid6 = m => nD(m.cel.length * m.k) + ' ' + m.u;
+
+/* 2. Meios quadradinhos (triângulos) */
+function meioSVG6(pol, cols, rows, legenda){
+  const s = Math.min(40, Math.floor(360 / cols)), x0 = 20, y0 = 64, P = pol.map(([x, y]) => [x0 + x * s, y0 + y * s]);
+  const id = 'c' + Math.random().toString(36).slice(2, 7);
+  let o = '';
+  for(let i = 0; i <= cols; i++) o += `<line x1="${x0 + i * s}" y1="${y0}" x2="${x0 + i * s}" y2="${y0 + rows * s}" stroke="${MA6.grade}" stroke-width="1.5"/>`;
+  for(let j = 0; j <= rows; j++) o += `<line x1="${x0}" y1="${y0 + j * s}" x2="${x0 + cols * s}" y2="${y0 + j * s}" stroke="${MA6.grade}" stroke-width="1.5"/>`;
+  const pts = P.map(p => p.join(',')).join(' ');
+  o += `<clipPath id="${id}"><polygon points="${pts}"/></clipPath><polygon points="${pts}" fill="${MA6.verde}"/><g clip-path="url(#${id})">`;
+  for(let i = 0; i <= cols; i++) o += `<line x1="${x0 + i * s}" y1="${y0}" x2="${x0 + i * s}" y2="${y0 + rows * s}" stroke="${MA6.borda}" stroke-width="1.5"/>`;
+  for(let j = 0; j <= rows; j++) o += `<line x1="${x0}" y1="${y0 + j * s}" x2="${x0 + cols * s}" y2="${y0 + j * s}" stroke="${MA6.borda}" stroke-width="1.5"/>`;
+  o += `</g><polygon points="${pts}" fill="none" stroke="#111" stroke-width="4" stroke-linejoin="round"/>`;
+  o += legenda;
+  return svgURI(SVG(x0 * 2 + cols * s, y0 + rows * s + 20, o));
+}
+G.areaMeio6 = n => {
+  let tipo = n === 1 ? pick(['tri', 'tri', 'tel']) : n === 2 ? pick(['tri', 'tel']) : pick(['casa', 'tel', 'tri']);
+  const porTri = n === 3 && tipo !== 'casa' && Math.random() < 0.5;      // "cada triângulo pequeno vale 1 cm²"
+  let pol, F, H, cols, rows, meta;
+  if(tipo === 'tri'){ const a = n === 1 ? rnd(2, 5) : rnd(3, 7); pol = [[1, 1], [1, 1 + a], [1 + a, 1 + a]]; F = a * (a - 1) / 2; H = a; cols = a + 2; rows = a + 2; meta = { tipo, a }; }
+  else if(tipo === 'tel'){ const c = n === 1 ? rnd(2, 3) : rnd(2, 5); pol = [[1, 1 + c], [1 + c, 1], [1 + 2 * c, 1 + c]]; F = c * (c - 1); H = 2 * c; cols = 2 * c + 2; rows = c + 2; meta = { tipo, c }; }
+  else { const c = rnd(2, 3), h = rnd(1, 3); pol = [[1, 1 + c], [1 + c, 1], [1 + 2 * c, 1 + c], [1 + 2 * c, 1 + c + h], [1, 1 + c + h]]; F = c * (c - 1) + 2 * c * h; H = 2 * c; cols = 2 * c + 2; rows = c + h + 2; meta = { tipo, c, h }; }
+  const u = porTri ? 'cm²' : 'm²';
+  const v = porTri ? 2 * F + H : F + H / 2;
+  meta.porTri = porTri; meta.u = u;
+  const leg = porTri
+    ? `<polygon points="20,48 50,48 20,18" fill="${MA6.verde}" stroke="${MA6.borda}" stroke-width="2"/>` + T(62, 42, '= 1 cm²', { fs: 24, anc: 'start', cor: MA6.az })
+    : `<rect x="20" y="16" width="32" height="32" fill="${MA6.verde}" stroke="${MA6.borda}" stroke-width="2"/>` + T(64, 42, '= 1 m²', { fs: 24, anc: 'start', cor: MA6.az });
+  const erros = porTri
+    ? [{ v: F + H, erro: 'contou cada quadradinho como 1 triângulo' }, { v: F + H / 2, erro: 'contou quadradinhos, não triângulos' }, { v: 2 * F, erro: 'esqueceu os meios quadradinhos' }, { v: v + 1, erro: 'contou um a mais' }, { v: v - 2, erro: 'contou um quadradinho a menos' }]
+    : [{ v: F + H, erro: 'contou cada meio quadradinho como inteiro' }, { v: F, erro: 'não contou os meios quadradinhos' }, { v: F + H / 2 + 1, erro: 'contou um a mais' }, { v: H, erro: 'contou só os meios' }, { v: F + H / 2 - 0.5, erro: 'esqueceu um meio quadradinho' }];
+  const aa = alt7(v, ' ' + u, erros, porTri ? 2 : 1);
+  const text = porTri ? 'Cada triângulo pequeno vale 1 cm² (um quadradinho tem 2 triângulos). Calcule a área da figura verde.'
+    : 'Cada quadradinho vale 1 m². Dois meios quadradinhos formam 1 inteiro. Calcule a área da figura verde.';
+  return { ...aa, text, image: meioSVG6(pol, cols, rows, leg), meta, chave: `am${JSON.stringify(meta)}`, livre: true };
+};
+C.areaMeio6 = m => {                                                   // outro caminho: área do polígono pela fórmula do "cadarço"
+  const pol = m.tipo === 'tri' ? [[0, 0], [0, m.a], [m.a, m.a]] : m.tipo === 'tel' ? [[0, m.c], [m.c, 0], [2 * m.c, m.c]] : [[0, m.c], [m.c, 0], [2 * m.c, m.c], [2 * m.c, m.c + m.h], [0, m.c + m.h]];
+  let s = 0; pol.forEach((p, i) => { const q = pol[(i + 1) % pol.length]; s += p[0] * q[1] - q[0] * p[1]; });
+  const A = Math.abs(s) / 2;
+  return nD(m.porTri ? 2 * A : A) + ' ' + m.u;
+};
+
+/* 3. Retângulo e quadrado com medidas */
+function retSVG6(a, b, u, quad){
+  const k = Math.min(260 / a, 170 / b), w = a * k, h = b * k, x0 = 200 - w / 2, y0 = 40 + (170 - h) / 2;
+  let o = `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#dbeafe" stroke="${MA6.az}" stroke-width="4"/>` +
+    T(x0 + w / 2, y0 - 12, nD(a) + ' ' + u, { fs: 24 }) + T(x0 + w + 12, y0 + h / 2 + 8, nD(b) + ' ' + u, { fs: 24, anc: 'start' });
+  if(quad) [[x0 + w / 2, y0, 0], [x0 + w / 2, y0 + h, 0], [x0, y0 + h / 2, 1], [x0 + w, y0 + h / 2, 1]].forEach(([x, y, v]) => { o += v ? `<line x1="${x - 9}" y1="${y}" x2="${x + 9}" y2="${y}" stroke="#111" stroke-width="3"/>` : `<line x1="${x}" y1="${y - 9}" x2="${x}" y2="${y + 9}" stroke="#111" stroke-width="3"/>`; });
+  return svgURI(SVG(420, 240, o));
+}
+G.areaRet6 = n => {
+  const u = pick(['cm', 'm']);
+  let a, b, quad = false;
+  if(n === 1){ quad = Math.random() < 0.35; if(quad){ a = b = rnd(2, 10); } else { a = rnd(4, 12); b = rnd(2, a - 1); } }
+  else if(n === 2){ if(Math.random() < 0.5){ a = rnd(10, 20); b = rnd(3, 9); } else { a = 2 * rnd(2, 6); b = rnd(1, 4) + 0.5; } }
+  else { if(Math.random() < 0.5){ a = rnd(3, 8) + 0.5; b = rnd(1, 3) + 0.5; if(a <= b) a = b + 2; } else { a = rnd(11, 25); b = rnd(1, 6) + 0.5; } }
+  const v = a * b, s2 = u + '²';
+  const erros = [{ v: 2 * (a + b), erro: 'calculou o perímetro (soma dos lados)' }, { v: a + b, erro: 'somou as medidas em vez de multiplicar' }, { v: 2 * v, erro: 'multiplicou por 2 sem precisar' },
+    { v: a * a === v ? b + b : a * a, erro: 'multiplicou um lado por ele mesmo' }, { v: v * 10, erro: 'errou a vírgula' }, { v: v + a, erro: 'errou a multiplicação' }];
+  const aa = alt7(v, ' ' + s2, erros.filter(e => Math.abs(e.v - v) > 1e-9), v >= 20 ? 2 : 1);
+  const nome = quad ? 'quadrado' : 'retângulo';
+  return { ...aa, text: `Calcule a área do ${nome}.${quad ? ' (os 4 lados são iguais)' : ''}`, image: retSVG6(a, b, u, quad), meta: { a, b, u }, chave: `ar${a}x${b}${u}`, livre: true };
+};
+C.areaRet6 = m => nD(Math.round(m.a * 10) * Math.round(m.b * 10) / 100) + ' ' + m.u + '²';     // em décimos, sem erro de vírgula
+
+/* 4. Figuras formadas por retângulos (L e T) */
+function compSVG6(m, tracejado){
+  const { forma, u } = m;
+  let W, Htot, rects;                                                  // rects em unidades: [x, y, w, h]
+  if(forma === 'L'){ W = m.w1 + m.w2; Htot = Math.max(m.h1, m.h2); rects = [[0, Htot - m.h1, m.w1, m.h1], [m.w1, Htot - m.h2, m.w2, m.h2]]; }
+  else { W = m.W; Htot = m.H1 + m.h2; rects = [[0, 0, m.W, m.H1], [(m.W - m.w) / 2, m.H1, m.w, m.h2]]; }
+  const k = Math.min(250 / W, 190 / Htot), x0 = 210 - W * k / 2, y0 = 44;
+  const X = x => x0 + x * k, Y = y => y0 + y * k;
+  let pts;
+  if(forma === 'L'){ const [A, B] = rects; pts = [[A[0], A[1]], [A[0] + A[2], A[1]], [B[0], B[1]], [B[0] + B[2], B[1]], [B[0] + B[2], Htot], [0, Htot]]; if(m.h2 > m.h1){ pts = [[0, A[1]], [B[0], A[1]], [B[0], B[1]], [W, B[1]], [W, Htot], [0, Htot]]; } }
+  else { const a = (m.W - m.w) / 2; pts = [[0, 0], [m.W, 0], [m.W, m.H1], [a + m.w, m.H1], [a + m.w, Htot], [a, Htot], [a, m.H1], [0, m.H1]]; }
+  let o = `<polygon points="${pts.map(([x, y]) => X(x) + ',' + Y(y)).join(' ')}" fill="#dbeafe" stroke="${MA6.az}" stroke-width="4" stroke-linejoin="round"/>`;
+  const etq = (x, y, t, anc = 'middle') => T(x, y, t, { fs: 22, anc });
+  if(forma === 'L'){
+    const [A, B] = rects;
+    if(tracejado) o += `<line x1="${X(m.w1)}" y1="${Y(Math.max(A[1], B[1]))}" x2="${X(m.w1)}" y2="${Y(Htot)}" stroke="#dc2626" stroke-width="3" stroke-dasharray="8,6"/>`;     // só a divisa entre os 2 retângulos
+    o += etq(X(m.w1 / 2), Y(A[1]) - 10, m.w1 + ' ' + u) + etq(X(0) - 10, Y(A[1] + m.h1 / 2) + 8, m.h1 + ' ' + u, 'end') +
+      etq(X(m.w1 + m.w2 / 2), Y(B[1]) - 10, m.w2 + ' ' + u) + etq(X(W) + 10, Y(B[1] + m.h2 / 2) + 8, m.h2 + ' ' + u, 'start');
+  } else {
+    const a = (m.W - m.w) / 2;
+    if(tracejado) o += `<line x1="${X(a)}" y1="${Y(m.H1)}" x2="${X(a + m.w)}" y2="${Y(m.H1)}" stroke="#dc2626" stroke-width="3" stroke-dasharray="8,6"/>`;
+    o += etq(X(m.W / 2), Y(0) - 10, m.W + ' ' + u) + etq(X(0) - 10, Y(m.H1 / 2) + 8, m.H1 + ' ' + u, 'end') +
+      etq(X(a + m.w / 2), Y(Htot) + 26, m.w + ' ' + u) + etq(X(a + m.w) + 10, Y(m.H1 + m.h2 / 2) + 8, m.h2 + ' ' + u, 'start');
+  }
+  return svgURI(SVG(420, 44 + Htot * k + 44, o));
+}
+G.areaComp6 = n => {
+  const u = 'm';
+  let m;
+  if(n < 3 || Math.random() < 0.35){
+    let w1, h1, w2, h2;
+    do{ w1 = rnd(2, 6); h1 = rnd(2, 7); w2 = rnd(2, 5); h2 = rnd(1, 7); } while(Math.abs(h1 - h2) < 2 || w1 + w2 > 10);
+    m = { forma: 'L', w1, h1, w2, h2, u };
+  } else {
+    let W, H1, w, h2;
+    do{ W = rnd(5, 10); H1 = rnd(1, 3); w = rnd(1, W - 2); h2 = rnd(1, 4); } while((W - w) % 2 !== 0);
+    m = { forma: 'T', W, H1, w, h2, u };
+  }
+  const tracejado = n === 1;
+  const p1 = m.forma === 'L' ? m.w1 * m.h1 : m.W * m.H1, p2 = m.forma === 'L' ? m.w2 * m.h2 : m.w * m.h2, v = p1 + p2;
+  const caixa = m.forma === 'L' ? (m.w1 + m.w2) * Math.max(m.h1, m.h2) : m.W * (m.H1 + m.h2);
+  const soma = m.forma === 'L' ? m.w1 + m.h1 + m.w2 + m.h2 : m.W + m.H1 + m.w + m.h2;
+  const erros = [{ v: caixa, erro: 'multiplicou a largura toda pela altura toda (a figura não é um retângulo)' }, { v: p1, erro: 'calculou só a parte de cima/esquerda' }, { v: p2, erro: 'calculou só uma das partes' },
+    { v: soma, erro: 'somou as medidas' }, { v: p1 * p2, erro: 'multiplicou as duas áreas em vez de somar' }, { v: v + 2, erro: 'errou a conta' }];
+  const aa = alt7(v, ' m²', erros.filter(e => e.v !== v && e.v > 0), 2);
+  const text = n === 1 ? 'A linha tracejada divide a figura em 2 retângulos. Calcule a área da figura toda. (some as 2 áreas)'
+    : 'Calcule a área da figura. (divida em 2 retângulos e some as áreas)';
+  return { ...aa, text, image: compSVG6(m, tracejado), meta: m, chave: `ac${n === 1 ? 't' : ''}${JSON.stringify(m)}`, livre: true };
+};
+C.areaComp6 = m => {                                                  // outro caminho: retângulo de fora menos os cantos vazios
+  if(m.forma === 'L'){ const H = Math.max(m.h1, m.h2); return nD((m.w1 + m.w2) * H - (m.h1 < H ? m.w1 * (H - m.h1) : 0) - (m.h2 < H ? m.w2 * (H - m.h2) : 0)) + ' m²'; }
+  return nD(m.W * (m.H1 + m.h2) - (m.W - m.w) * m.h2) + ' m²';
+};
+
+
+/* =========================================================================
+   ÁREA NA MALHA — MAIS VARIEDADE (contagem de quadradinhos)
+   · areaMeio6 ganha mais formas com meios quadradinhos: paralelogramo,
+     trapézio, losango, seta e retângulo com canto cortado (além de triângulo,
+     telhado e casinha). A conferência (C) refaz a área pela fórmula do
+     "cadarço", sem contar quadradinhos.
+   · areaQual6:  "Qual figura tem área de N m²?" (4 figuras A, B, C, D)
+   · areaDif6:   duas figuras: área das duas juntas / quanto uma tem a mais
+   · areaFalta6: quantos quadradinhos faltam para completar o retângulo;
+                 área da parte verde de um retângulo com "buracos"
+========================================================================= */
+const areaPol6 = pol => { let s = 0; pol.forEach((p, i) => { const q = pol[(i + 1) % pol.length]; s += p[0] * q[1] - q[0] * p[1]; }); return Math.abs(s) / 2; };
+function dentro6(pol, x, y){ let d = false; for(let i = 0, j = pol.length - 1; i < pol.length; j = i++){ const [xi, yi] = pol[i], [xj, yj] = pol[j]; if((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) d = !d; } return d; }
+/* quantos quadradinhos inteiros (F) e meios (H) o polígono tem (amostragem dentro de cada quadradinho) */
+function contaMeios6(pol){
+  const xs = pol.map(p => p[0]), ys = pol.map(p => p[1]); let F = 0, H = 0;
+  for(let cx = Math.min(...xs); cx < Math.max(...xs); cx++) for(let cy = Math.min(...ys); cy < Math.max(...ys); cy++){
+    let n = 0; for(let i = 0; i < 10; i++) for(let j = 0; j < 10; j++) if(dentro6(pol, cx + (i + 0.37) / 10, cy + (j + 0.71) / 10)) n++;
+    const f = Math.round(n / 50) / 2; if(f === 1) F++; else if(f === 0.5) H++;
+  }
+  return { F, H };
+}
+const mover6 = (pol, dx, dy) => pol.map(([x, y]) => [x + dx, y + dy]);
+/* biblioteca de formas com lados retos ou a 45° (sempre cortam quadradinhos ao meio) */
+const FORMAS6 = {
+  tri: a => [[0, 0], [0, a], [a, a]],
+  tel: c => [[0, c], [c, 0], [2 * c, c]],
+  casa: (c, h) => [[0, c], [c, 0], [2 * c, c], [2 * c, c + h], [0, c + h]],
+  para: (b, h) => [[h, 0], [h + b, 0], [b, h], [0, h]],
+  trap: (b, h) => [[h, 0], [h + b, 0], [2 * h + b, h], [0, h]],
+  los: c => [[c, 0], [2 * c, c], [c, 2 * c], [0, c]],
+  seta: w => [[0, 1], [w, 1], [w, 0], [w + 2, 2], [w, 4], [w, 3], [0, 3]],
+  rampa: (w, h, c) => [[0, 0], [w - c, 0], [w, c], [w, h], [0, h]],
+};
+const NOME_FORMA6 = { tri: 'triângulo', tel: 'telhado', casa: 'casinha', para: 'paralelogramo', trap: 'trapézio', los: 'losango', seta: 'seta', rampa: 'figura' };
+function sorteiaForma6(n){
+  const t = n === 1 ? pick(['tri', 'tel', 'rampa', 'para']) : n === 2 ? pick(['tri', 'tel', 'para', 'trap', 'seta', 'rampa']) : pick(['casa', 'los', 'trap', 'para', 'seta', 'tel', 'tri']);
+  const P = {
+    tri: () => [n === 1 ? rnd(2, 4) : rnd(3, 6)], tel: () => [n === 1 ? 2 : rnd(2, 4)], casa: () => [rnd(2, 3), rnd(1, 3)],
+    para: () => [rnd(2, n === 1 ? 3 : 5), n === 1 ? 1 : rnd(1, 3)], trap: () => [rnd(1, 4), rnd(1, 3)], los: () => [rnd(2, 3)], seta: () => [rnd(2, 5)],
+    rampa: () => { const w = rnd(3, 5), h = rnd(2, 4); return [w, h, rnd(1, Math.min(2, h))]; },
+  }[t]();
+  return { t, args: P, pol: FORMAS6[t](...P) };
+}
+/* desenha várias figuras numa malha: { cel?, pol?, rot?, buracos? } ; ret: retângulo tracejado */
+function malhaMulti6(figs, cols, rows, legenda, ret){
+  const s = Math.min(34, Math.floor(400 / cols)), x0 = 16, y0 = legenda ? 58 : 16;
+  const X = x => x0 + x * s, Y = y => y0 + y * s;
+  const grade = cor => { let o = ''; for(let i = 0; i <= cols; i++) o += `<line x1="${X(i)}" y1="${Y(0)}" x2="${X(i)}" y2="${Y(rows)}" stroke="${cor}" stroke-width="1.5"/>`; for(let j = 0; j <= rows; j++) o += `<line x1="${X(0)}" y1="${Y(j)}" x2="${X(cols)}" y2="${Y(j)}" stroke="${cor}" stroke-width="1.5"/>`; return o; };
+  let o = grade(MA6.grade);
+  const baseRot = Math.max(...figs.map(f => Math.max(...(f.cel || f.pol).map(p => p[1])) + (f.cel ? 1 : 0)));    // letras todas na mesma linha
+  figs.forEach((f, k) => {
+    if(f.cel){
+      const tem = (x, y) => f.cel.some(c => c[0] === x && c[1] === y);
+      f.cel.forEach(([x, y]) => { o += `<rect x="${X(x)}" y="${Y(y)}" width="${s}" height="${s}" fill="${f.cor || MA6.verde}" stroke="${MA6.borda}" stroke-width="1.5"/>`; });
+      f.cel.forEach(([x, y]) => {
+        if(!tem(x, y - 1)) o += `<line x1="${X(x)}" y1="${Y(y)}" x2="${X(x + 1)}" y2="${Y(y)}" stroke="#111" stroke-width="4" stroke-linecap="round"/>`;
+        if(!tem(x, y + 1)) o += `<line x1="${X(x)}" y1="${Y(y + 1)}" x2="${X(x + 1)}" y2="${Y(y + 1)}" stroke="#111" stroke-width="4" stroke-linecap="round"/>`;
+        if(!tem(x - 1, y)) o += `<line x1="${X(x)}" y1="${Y(y)}" x2="${X(x)}" y2="${Y(y + 1)}" stroke="#111" stroke-width="4" stroke-linecap="round"/>`;
+        if(!tem(x + 1, y)) o += `<line x1="${X(x + 1)}" y1="${Y(y)}" x2="${X(x + 1)}" y2="${Y(y + 1)}" stroke="#111" stroke-width="4" stroke-linecap="round"/>`;
+      });
+    } else if(f.pol){
+      const id = 'm' + k + Math.random().toString(36).slice(2, 6), pts = f.pol.map(([x, y]) => X(x) + ',' + Y(y)).join(' ');
+      o += `<clipPath id="${id}"><polygon points="${pts}"/></clipPath><polygon points="${pts}" fill="${f.cor || MA6.verde}"/><g clip-path="url(#${id})">${grade(MA6.borda)}</g><polygon points="${pts}" fill="none" stroke="#111" stroke-width="4" stroke-linejoin="round"/>`;
+    }
+    if(f.rot){ const xs = (f.cel || f.pol).map(p => p[0]), ys = (f.cel || f.pol).map(p => p[1]); const bx = (Math.min(...xs) + Math.max(...xs) + (f.cel ? 1 : 0)) / 2, by = baseRot;
+      o += T(X(bx), Y(by) + 30, f.rot, { fs: 26, cor: MA6.az }); }
+  });
+  if(ret) o += `<rect x="${X(ret[0])}" y="${Y(ret[1])}" width="${ret[2] * s}" height="${ret[3] * s}" fill="none" stroke="#dc2626" stroke-width="4" stroke-dasharray="10,7"/>`;
+  if(legenda) o += legenda;
+  return svgURI(SVG(x0 * 2 + cols * s, y0 + rows * s + 16, o));
+}
+const legQ6 = (txt) => `<rect x="16" y="14" width="30" height="30" fill="${MA6.verde}" stroke="${MA6.borda}" stroke-width="2"/>` + T(56, 38, txt, { fs: 24, anc: 'start', cor: MA6.az });
+function temBuraco6(cel){
+  const k = new Set(cel.map(c => c.join(','))), xs = cel.map(c => c[0]), ys = cel.map(c => c[1]);
+  const x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1, y0 = Math.min(...ys) - 1, y1 = Math.max(...ys) + 1;
+  const visto = new Set([x0 + ',' + y0]), fila = [[x0, y0]];
+  while(fila.length){ const [x, y] = fila.pop(); [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const nx = x + dx, ny = y + dy, s = nx + ',' + ny;
+    if(nx < x0 || nx > x1 || ny < y0 || ny > y1 || visto.has(s) || k.has(s)) return; visto.add(s); fila.push([nx, ny]); }); }
+  return (x1 - x0 + 1) * (y1 - y0 + 1) - visto.size - cel.length > 0;
+}
+/* figura de quadradinhos ligados, crescendo a partir de um quadradinho */
+function poliomino6(qtd, W, H){
+  for(let t = 0; t < 200; t++){
+    const cel = [[rnd(0, W - 1), rnd(0, H - 1)]], k = new Set([cel[0].join(',')]);
+    for(let g = 0; g < 400 && cel.length < qtd; g++){
+      const [x, y] = pick(cel), [dx, dy] = pick([[1, 0], [-1, 0], [0, 1], [0, -1]]), nx = x + dx, ny = y + dy;
+      if(nx < 0 || ny < 0 || nx >= W || ny >= H || k.has(nx + ',' + ny)) continue;
+      k.add(nx + ',' + ny); cel.push([nx, ny]);
+    }
+    if(cel.length === qtd && !temBuraco6(cel)) return cel;           // sem buraco fechado dentro (ficaria ambíguo)
+  }
+  return retCel6(0, 0, Math.min(qtd, W), 1);
+}
+const largura6 = cel => Math.max(...cel.map(c => c[0])) + 1;
+
+/* ---------- 1. meios quadradinhos: mais formas ---------- */
+G.areaMeio6 = n => {
+  const porTri = n === 3 && Math.random() < 0.35;
+  const f = sorteiaForma6(n), pol = mover6(f.pol, 1, 1);
+  const { F, H } = contaMeios6(f.pol);
+  const xs = pol.map(p => p[0]), ys = pol.map(p => p[1]), cols = Math.max(...xs) + 1, rows = Math.max(...ys) + 1;
+  const u = porTri ? 'cm²' : 'm²', v = porTri ? 2 * F + H : F + H / 2;
+  const leg = porTri ? `<polygon points="16,46 46,46 16,16" fill="${MA6.verde}" stroke="${MA6.borda}" stroke-width="2"/>` + T(58, 40, '= 1 cm²', { fs: 24, anc: 'start', cor: MA6.az }) : legQ6('= 1 m²');
+  const erros = porTri
+    ? [{ v: F + H, erro: 'contou cada quadradinho como 1 triângulo' }, { v: F + H / 2, erro: 'contou quadradinhos, não triângulos' }, { v: 2 * F, erro: 'esqueceu os meios quadradinhos' }, { v: v + 1, erro: 'contou um a mais' }, { v: v - 2, erro: 'contou um quadradinho a menos' }]
+    : [{ v: F + H, erro: 'contou cada meio quadradinho como inteiro' }, { v: F, erro: 'não contou os meios quadradinhos' }, { v: v + 1, erro: 'contou um a mais' }, { v: H, erro: 'contou só os meios' }, { v: v - 0.5, erro: 'esqueceu um meio quadradinho' }, { v: v + 0.5, erro: 'contou um meio a mais' }];
+  const aa = alt7(v, ' ' + u, erros.filter(e => e.v > 0), porTri ? 2 : 1);
+  const text = porTri ? 'Cada triângulo pequeno vale 1 cm² (um quadradinho tem 2 triângulos). Calcule a área da figura verde.'
+    : 'Cada quadradinho vale 1 m². Dois meios quadradinhos formam 1 inteiro. Calcule a área da figura verde.';
+  return { ...aa, text, image: malhaMulti6([{ pol }], cols, rows, leg), meta: { forma: f.t, args: f.args, pol: f.pol, porTri, u }, chave: `am${f.t}${f.args.join('-')}${porTri ? 't' : ''}`, livre: true };
+};
+C.areaMeio6 = m => { const A = areaPol6(FORMAS6[m.forma](...m.args)); return nD(m.porTri ? 2 * A : A) + ' ' + m.u; };
+
+/* ---------- 2. Qual figura tem área de N? ---------- */
+G.areaQual6 = n => {
+  const L = ['A', 'B', 'C', 'D'];
+  for(let t = 0; t < 60; t++){
+    const alvo = n === 1 ? rnd(4, 7) : n === 2 ? rnd(6, 10) : rnd(5, 9);
+    const areas = shuffle([alvo, ...shuffle([alvo - 1, alvo + 1, alvo + 2, alvo - 2].filter(a => a >= 3)).slice(0, 3)]);
+    let figs = [], ox = 1, ok = true;
+    areas.forEach((a, i) => {
+      let fig;
+      if(n === 3 && Math.random() < 0.5){                              // com meios quadradinhos
+        const opc = [['tri', [2]], ['tri', [3]], ['tri', [4]], ['tel', [2]], ['tel', [3]], ['para', [2, 2]], ['para', [3, 2]], ['para', [2, 1]], ['para', [3, 1]], ['trap', [1, 2]], ['trap', [2, 1]], ['trap', [3, 1]], ['los', [2]], ['seta', [2]], ['seta', [3]]]
+          .filter(([f, ar]) => areaPol6(FORMAS6[f](...ar)) === a);
+        if(opc.length){ const [f, ar] = pick(opc); const pol = FORMAS6[f](...ar); const w = Math.max(...pol.map(p => p[0])); fig = { pol: mover6(pol, ox, 1), rot: L[i], area: a, forma: f, args: ar }; ox += w + 1; }
+      }
+      if(!fig){ const cel = poliomino6(a, 3, 4); fig = { cel: cel.map(([x, y]) => [x + ox, y + 1]), rot: L[i], area: a }; ox += largura6(cel) + 1; }
+      figs.push(fig);
+    });
+    if(!ok || ox > 17) continue;
+    const certa = L[areas.indexOf(alvo)];
+    const erros = L.map((l, i) => l === certa ? null : [`Figura ${l}`, areas[i] > alvo ? 'contou quadradinhos a mais' : 'contou quadradinhos a menos']).filter(Boolean);
+    const itens = [[`Figura ${certa}`, null], ...erros];
+    const ordem = itens.sort((a, b) => a[0].localeCompare(b[0]));
+    const aa = { options: ordem.map(x => x[0]), correct: ordem.findIndex(x => x[1] === null), erros: ordem.map(x => x[1]), answer: `Figura ${certa}` };
+    const meta = { alvo, figs: figs.map(f => f.cel ? { rot: f.rot, cel: f.cel } : { rot: f.rot, forma: f.forma, args: f.args }) };
+    return { ...aa, text: `Cada quadradinho vale 1 m²${figs.some(f => f.pol) ? ' (2 meios = 1 inteiro)' : ''}. Qual figura tem área de ${alvo} m²?`, image: malhaMulti6(figs, ox, 6.2, legQ6('= 1 m²')), meta, chave: `aq${alvo}${areas.join('')}`, livre: true };
+  }
+  return G.areaUnid6(n);
+};
+C.areaQual6 = m => { const f = m.figs.find(f => (f.cel ? f.cel.length : areaPol6(FORMAS6[f.forma](...f.args))) === m.alvo); return f ? 'Figura ' + f.rot : '?'; };
+
+/* ---------- 3. Duas figuras: juntas ou diferença ---------- */
+G.areaDif6 = n => {
+  const k = n === 3 ? pick([2, 3]) : 1, u = 'm²';
+  let a, b; do{ a = rnd(5, 12); b = rnd(4, 11); } while(n >= 2 && a === b);
+  if(n >= 2 && a < b) [a, b] = [b, a];
+  const A = poliomino6(a, 4, 4), B = poliomino6(b, 4, 4), wA = largura6(A);
+  const figs = [{ cel: A.map(([x, y]) => [x + 1, y + 1]), rot: 'A' }, { cel: B.map(([x, y]) => [x + wA + 2, y + 1]), rot: 'B', cor: '#93c5fd' }];
+  const cols = wA + largura6(B) + 3, modo = n === 1 ? 'soma' : 'dif';
+  const v = (modo === 'soma' ? a + b : a - b) * k;
+  const erros = modo === 'soma'
+    ? [{ v: a, erro: 'contou só a figura A' }, { v: b, erro: 'contou só a figura B' }, { v: a + b + 1, erro: 'contou um quadradinho a mais' }, { v: a + b - 1, erro: 'contou um quadradinho a menos' }, { v: Math.abs(a - b), erro: 'subtraiu em vez de somar' }]
+    : [{ v: (a + b) * k, erro: 'somou as áreas em vez de subtrair' }, { v: a * k, erro: 'deu só a área da figura A' }, { v: a - b, erro: k > 1 ? `esqueceu que cada quadradinho vale ${k} m²` : 'errou a conta' }, { v: (a - b + 1) * k, erro: 'contou um quadradinho a mais' }, { v: (a - b - 1) * k, erro: 'contou um quadradinho a menos' }];
+  const aa = alt7(v, ' ' + u, erros.filter(e => e.v > 0 && e.v !== v), k);
+  const text = modo === 'soma' ? 'Cada quadradinho vale 1 m². Calcule a área das duas figuras juntas (A + B).'
+    : `Cada quadradinho vale ${k} m². Quantos m² a figura A tem a mais que a figura B?`;
+  return { ...aa, text, image: malhaMulti6(figs, cols, 6.2, legQ6(`= ${k} m²`)), meta: { modo, k, A: figs[0].cel, B: figs[1].cel }, chave: `ad${modo}${k}${JSON.stringify(figs.map(f => f.cel))}`, livre: true };
+};
+C.areaDif6 = m => nD((m.modo === 'soma' ? m.A.length + m.B.length : m.A.length - m.B.length) * m.k) + ' m²';
+
+/* ---------- 4. Quanto falta / retângulo com buracos ---------- */
+G.areaFalta6 = n => {
+  const w = rnd(4, 7), h = rnd(3, 5);
+  if(n === 1){                                                         // completar o retângulo tracejado
+    let q; do{ q = rnd(Math.ceil(w * h / 3), w * h - 3); } while(q < 3);
+    const cel = poliomino6(q, w, h).map(([x, y]) => [x + 1, y + 1]), v = w * h - q;
+    const erros = [{ v: q, erro: 'contou os verdes (os que já estão pintados)' }, { v: w * h, erro: 'contou o retângulo todo' }, { v: v + 1, erro: 'contou um a mais' }, { v: v - 1, erro: 'contou um a menos' }, { v: w + h, erro: 'somou os lados' }];
+    const aa = alt7(v, ' quadradinhos', erros.filter(e => e.v > 0 && e.v !== v), 1);
+    return { ...aa, text: 'Quantos quadradinhos faltam pintar para a figura verde completar o retângulo tracejado vermelho?', image: malhaMulti6([{ cel }], w + 2, h + 2, '', [1, 1, w, h]), meta: { w, h, cel, modo: 'falta' }, chave: `af1${JSON.stringify(cel)}`, livre: true };
+  }
+  const k = n === 3 ? pick([2, 3]) : 1, nb = n === 2 ? rnd(1, 2) : rnd(2, 3);
+  const todos = retCel6(1, 1, w, h), miolo = todos.filter(([x, y]) => x > 1 && y > 1 && x < w && y < h);
+  const bur = []; const usados = new Set();
+  for(let t = 0; t < 50 && bur.length < nb; t++){ const c = pick(miolo.length ? miolo : todos); const s = c.join(','); const vizinho = bur.some(b => Math.max(Math.abs(b[0] - c[0]), Math.abs(b[1] - c[1])) <= 1);   /* nem encostando pela quina */ if(!usados.has(s) && !vizinho){ usados.add(s); bur.push(c); } }    // buracos separados (cada um é 1 quadradinho)
+  const cel = todos.filter(c => !usados.has(c.join(','))), v = cel.length * k;
+  const erros = [{ v: w * h * k, erro: 'não descontou os buracos brancos' }, { v: bur.length * k, erro: 'contou só os buracos' }, { v: cel.length, erro: `esqueceu que cada quadradinho vale ${k} m²` }, { v: (cel.length - 1) * k, erro: 'contou um a menos' }, { v: (cel.length + 1) * k, erro: 'contou um a mais' }, { v: (w * h + bur.length) * k, erro: 'somou os buracos em vez de tirar' }];
+  const aa = alt7(v, ' m²', erros.filter(e => e.v > 0 && e.v !== v), k);
+  return { ...aa, text: `Cada quadradinho vale ${k} m². O retângulo tem ${bur.length === 1 ? 'um buraco branco' : bur.length + ' buracos brancos'}. Calcule a área da parte verde.`, image: malhaMulti6([{ cel }], w + 2, h + 2, legQ6(`= ${k} m²`)), meta: { w, h, k, bur, modo: 'buraco' }, chave: `af${n}${k}${JSON.stringify(bur)}${w}x${h}`, livre: true };
+};
+C.areaFalta6 = m => m.modo === 'falta' ? nD(m.w * m.h - m.cel.length) + ' quadradinhos' : nD((m.w * m.h - m.bur.length) * m.k) + ' m²';
 
 
 /* =========================================================================
@@ -11545,6 +11904,41 @@ DICA.abreAng6 = m => m.graus ? `Ponha o 0 do transferidor no lado azul e vá abr
     g7_comprimento: m => m.modo === 'd3' ? 'C = π · d: multiplique o diâmetro por 3.' : m.modo === 'r314' ? 'C = 2 · 3,14 · r = 6,28 · r.' : 'Ache o raio (d ÷ 2) e use C = 2 · 3,14 · r (dá o mesmo que 3,14 · d).',
     g7_voltas: m => m.modo === 'pC' ? 'Multiplique o comprimento de 1 volta pelo número de voltas.' : 'Calcule 1 volta (π · d) e multiplique pelo número de voltas.',
     g7_inverso: m => m.modo === 'r314' ? 'Divida o comprimento por 6,28 (= 2 · 3,14) para achar o raio.' : m.modo === 'd3' ? 'd = C ÷ 3.' : 'd = C ÷ 3,14. Dica: 31,4 ÷ 3,14 = 10.',
+  });
+})();
+
+/* =========================================================================
+   6º ANO — registra os 4 geradores de área do caderno (t2p_area6)
+   · Entram logo DEPOIS de quadAmplia6 ("Lado dobrou: e o perímetro e a área?").
+   · Só acrescenta: índices renumerados (o progresso dos alunos é por id).
+========================================================================= */
+(function(){
+  const L6 = [
+    ['areaUnid6', 'Área na malha: cada quadradinho vale 1, 2, 3… m²', 'EF06MA24'],
+    ['areaFalta6', 'Área na malha: quanto falta e retângulo com buracos', 'EF06MA24'],
+    ['areaDif6', 'Área na malha: duas figuras (juntas e diferença)', 'EF06MA24'],
+    ['areaQual6', 'Área na malha: qual figura tem a área pedida', 'EF06MA24'],
+    ['areaMeio6', 'Área na malha com meios quadradinhos', 'EF06MA24 · EF07MA31'],
+    ['areaRet6', 'Área do retângulo e do quadrado', 'EF06MA24'],
+    ['areaComp6', 'Área de figuras formadas por retângulos', 'EF06MA24 · EF07MA32'],
+  ];
+  let pos = CAT.findIndex(x => x.id === 'quadAmplia6'); if(pos < 0) CAT.forEach((x, i) => { if(x.ano <= 6) pos = i; });
+  L6.forEach(([id, nome, bncc]) => {
+    if(POR_ID[id] || typeof G[id] !== 'function') return;
+    const d = { id, ano: 6, un: 'Grandezas e medidas', bncc, nome, t: 1.6 };
+    pos++; CAT.splice(pos, 0, d);
+    d.anoOrig = 6; d.prov = false; POR_ID[id] = d;
+    TYPE_LABELS[id] = `6º · ${nome}`; TYPE_TIME_FACTOR[id] = d.t;
+  });
+  CAT.forEach((x, i) => { x.i = i; x.ordem = i; });
+  Object.assign(DICA, {
+    areaUnid6: m => m.k === 1 ? 'Conte os quadradinhos verdes: cada um é 1 ' + m.u + '.' : `Conte os quadradinhos verdes e multiplique por ${m.k} (cada um vale ${m.k} ${m.u}).`,
+    areaMeio6: m => m.porTri ? 'Cada quadradinho inteiro tem 2 triângulos. Conte os triângulos: inteiros valem 2, meios valem 1.' : 'Conte os quadradinhos inteiros. Depois junte os meios: 2 meios = 1 quadradinho.',
+    areaFalta6: m => m.modo === 'falta' ? 'Conte os quadradinhos brancos que estão DENTRO do retângulo tracejado.' : `Conte os quadradinhos verdes (os buracos brancos não contam)${m.k > 1 ? ' e multiplique por ' + m.k : ''}.`,
+    areaDif6: m => m.modo === 'soma' ? 'Conte os quadradinhos de A, conte os de B e some.' : `Conte A e B. Faça A − B${m.k > 1 ? ' e multiplique por ' + m.k : ''}.`,
+    areaQual6: () => 'Conte os quadradinhos de cada figura (2 meios = 1 inteiro) e procure a que dá o número pedido.',
+    areaRet6: () => 'Área do retângulo = comprimento × largura. (não é a soma dos lados: isso é o perímetro)',
+    areaComp6: () => 'Divida a figura em 2 retângulos, calcule a área de cada um (comprimento × largura) e some.',
   });
 })();
 
@@ -14679,7 +15073,7 @@ const TEMAS = {
   coord: ['🗺️ Localização e coordenadas', 'setas2 mapa2 plano vertices6 p6_coord transf7 retaEq8'],
   medidas: ['📏 Medidas', 'compara1 regua medidas2 reguaMm jarra balancaKg instrumento3 conversao5 p7_conversao volume7 vol8 volPC9 razao9'],
   tempo: ['⏰ Tempo e calendário', 'semana relDigital relogio calendario2 duracao horasDig4'],
-  area: ['⬛ Área e perímetro', 'areaComp3 areaMalha perimMalha perimArea5 quadAmplia6 escala6 p6_areaFig p7_circ area8 volPC9'],
+  area: ['⬛ Área e perímetro', 'areaComp3 areaMalha perimMalha perimArea5 quadAmplia6 areaUnid6 areaFalta6 areaDif6 areaQual6 areaMeio6 areaRet6 areaComp6 escala6 p6_areaFig p7_circ area8 volPC9'],
   graficos: ['📊 Gráficos e tabelas', 'pictograma colunas tabelaDupla barras graficoTemp4 propTabela5 graficoLinha5 graficoDuplo6 p7_media p7_setores censo7 classes8 grafAdeq8 medidas8 graf9'],
   prob: ['🎲 Probabilidade e contagem', 'acaso1 provavel2 resultados3 contagem roleta4 chance potes cardapio dado urna7 doisDados contagem8 prob8 prob9'],
 };
@@ -17872,6 +18266,11 @@ if(typeof window !== 'undefined') (() => {
      de cada aluno = valor × acertos ÷ questões. Baixa a planilha (Excel).
      "Encerrar prova" recolhe a prova de quem ainda não entregou e devolve
      todos ao jogo.
+   · Quem entrega volta sozinho para a trilha (não fica esperando os outros).
+   · Tempo da prova (opcional, em minutos): relógio para o aluno; ao zerar, a
+     prova é entregue sozinha e o professor vê a prova encerrada.
+   · "🔁 Reabrir para quem não fez": a mesma prova volta a valer; quem já
+     entregou não refaz; quem faltou faz e entra na mesma tabela/planilha.
    Bloco novo: wrappers de app.onMessage, app.playerReceiveState,
    app.hostPlayerJoin e situacaoAluno + botão e telas próprias.
 ========================================================================= */
@@ -17928,7 +18327,7 @@ if(typeof window !== 'undefined') (() => {
   .pv-it .est button{background:transparent;border:2px solid var(--line);color:var(--muted);border-radius:8px}
   .pv-it .est button.on{background:#f59e0b;border-color:#f59e0b;color:#1f2937}
   .pv-it .qt{display:flex;align-items:center;gap:4px;font-weight:900}
-  .pv-cfg{display:grid;grid-template-columns:1fr 110px;gap:8px;margin-bottom:10px}
+  .pv-cfg{display:grid;grid-template-columns:1fr 100px 100px;gap:8px;margin-bottom:10px}
   .pv-cfg label{font-size:13px;font-weight:800;color:var(--muted);margin:0}
   .pv-cfg input{width:100%;padding:8px 10px;font-size:15px}
   .pv-chk{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;margin:6px 0 10px}
@@ -18015,6 +18414,11 @@ if(typeof window !== 'undefined') (() => {
   const totalQ = it => it.reduce((s, x) => s + x.q, 0);
   const nomeRealDe = nome => ((estado.turma && estado.turma.reais) || {})[nome] || nome;
 
+  /* modelos prontos: um toque monta a prova (o professor ainda pode mudar tudo) */
+  const MODELOS = {
+    area7: { nome: 'Área (quadrado, retângulo e malha)', titulo: 'Avaliação de Área — 7º ano', itens: [['areaUnid6', 1, 1], ['areaUnid6', 2, 1], ['areaUnid6', 3, 1], ['areaMeio6', 1, 1], ['areaMeio6', 2, 1], ['areaRet6', 1, 2], ['areaRet6', 2, 2], ['areaRet6', 3, 1], ['areaComp6', 1, 1], ['areaComp6', 2, 1], ['areaComp6', 3, 1]] },
+    malha7: { nome: 'Área na malha (contagem)', titulo: 'Avaliação de Área na Malha', itens: [['areaUnid6', 1, 1], ['areaUnid6', 2, 1], ['areaUnid6', 3, 1], ['areaFalta6', 1, 1], ['areaFalta6', 2, 1], ['areaDif6', 1, 1], ['areaDif6', 2, 1], ['areaQual6', 1, 1], ['areaQual6', 2, 1], ['areaQual6', 3, 1], ['areaMeio6', 1, 1], ['areaMeio6', 2, 1], ['areaMeio6', 3, 1], ['areaFalta6', 3, 1]] },
+  };
   let excl = null;      // atividades de arrastar não entram na prova
   const catalogo = () => {
     if(!excl){ excl = new Set(); CAT.forEach(d => { try{ const q = gerarQuestao(d.id, 1); if(!q || q.interativo || !q.options || q.options.length < 2) excl.add(d.id); }catch(e){ excl.add(d.id); } }); }
@@ -18061,8 +18465,10 @@ if(typeof window !== 'undefined') (() => {
         <button data-pv="ex" data-id="${d.id}">${P.ex[d.id] ? '🙈 Fechar' : '👁 Exemplo'}</button>
         <button class="add" data-pv="add" data-id="${d.id}">＋</button></div>${exemploHTML(d.id)}</div>`; }).join('') : '<div class="pv-vazio">Nenhuma atividade com esses filtros.</div>'}</div></div>`;
     const prova = `<div class="pv-sec"><h3>📝 Prova montada (${n} ${n === 1 ? 'questão' : 'questões'})</h3>
+      <div class="pv-rapido">📋 Modelo pronto: ${Object.keys(MODELOS).map(k => `<button data-pv="modelo" data-m="${k}">${esc(MODELOS[k].nome)}</button>`).join('')}</div>
       <div class="pv-cfg"><div><label>Título</label><input id="pvTit" maxlength="80" placeholder="Ex.: Avaliação de Geometria" value="${esc(R.titulo)}"></div>
-        <div><label>Vale (pontos)</label><input id="pvVal" type="number" min="0.5" max="100" step="0.5" value="${R.valor}"></div></div>
+        <div><label>Vale (pontos)</label><input id="pvVal" type="number" min="0.5" max="100" step="0.5" value="${R.valor}"></div>
+        <div><label>Tempo (min)</label><input id="pvMin" type="number" min="0" max="240" step="5" placeholder="sem" value="${R.min || ''}"></div></div>
       <label class="pv-chk"><input type="checkbox" id="pvEmb"${R.emb ? ' checked' : ''}> Ordem das questões diferente para cada aluno</label>
       ${R.itens.length ? R.itens.map((it, i) => { const d = POR_ID[it.id]; return `<div class="pv-it"><span class="num">${i + 1}.</span><span class="nm">${esc(d ? d.nome : it.id)}</span>
         <span class="est">${[1, 2, 3].map(k => `<button class="${it.n === k ? 'on' : ''}" data-pv="niv" data-i="${i}" data-n="${k}" title="${['', 'fácil', 'médio', 'difícil'][k]}">${'★'.repeat(k)}</button>`).join('')}</span>
@@ -18102,8 +18508,8 @@ if(typeof window !== 'undefined') (() => {
         ${r.det.map((q, i) => `<div class="q"><b>${i + 1}.</b> ${txtHTML(q.t)}<br>Resposta do aluno: <b class="${q.ok ? 'ok' : 'err'}">${q.esc == null ? 'em branco' : txtHTML(q.esc)}</b>${q.ok ? ' ✔' : ` ✘ · certa: <b class="ok">${txtHTML(q.cer)}</b>`}</div>`).join('')}</div>`;
     }
     return `<div class="pv-sec"><div class="pv-topo2"><div class="tt">${esc(pv.titulo)} <small style="color:var(--muted)">· ${tot} questões · vale ${virg(pv.valor)} · ${new Date(pv.inicio).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small><br>
-        <span style="font-size:15px">${pv.ativa ? '🟢 Em andamento' : '⏹ Encerrada'} · entregues: <b>${ent}</b> de ${rows.length}</span></div>
-      ${pv.ativa ? '<button class="primary" data-pv="encerrar" style="background:#b91c1c;border-color:#fca5a5">⏹ Encerrar prova</button>' : ''}
+        <span style="font-size:15px">${pv.ativa ? '🟢 Em andamento' : '⏹ Encerrada'}${pv.ativa && pv.fimEm ? ` · ⏱ falta ${Math.max(0, Math.ceil((pv.fimEm - Date.now()) / 60000))} min` : ''}${pv.reaberta ? ' · reaberta' : ''} · entregues: <b>${ent}</b> de ${rows.length}</span></div>
+      ${pv.ativa ? '<button class="primary" data-pv="encerrar" style="background:#b91c1c;border-color:#fca5a5">⏹ Encerrar prova</button>' : `<button class="primary" data-pv="reabrir" data-pid="${pv.pid}"${P.atual && P.atual.ativa ? ' disabled title="Encerre a prova em andamento antes"' : ''}>🔁 Reabrir para quem não fez</button>`}
       <button data-pv="csv">📥 Baixar planilha</button></div>
       ${P.confEnc ? `<div class="pv-conf">Encerrar a prova agora? Quem ainda não entregou terá a prova recolhida do jeito que está, e todos voltam ao jogo.
         <div class="bts"><button data-pv="encNao">Cancelar</button><button class="primary" data-pv="encSim">⏹ Encerrar</button></div></div>` : ''}
@@ -18137,6 +18543,7 @@ if(typeof window !== 'undefined') (() => {
       const t = e.target;
       if(t.id === 'pvBusca'){ P.filtro.busca = t.value; clearTimeout(P.tBusca); P.tBusca = setTimeout(desenhar, 250); }
       else if(t.id === 'pvTit'){ P.rasc.titulo = t.value; salvarRasc(); }
+      else if(t.id === 'pvMin'){ const v = parseInt(t.value, 10); P.rasc.min = v > 0 ? Math.min(240, v) : 0; salvarRasc(); }
       else if(t.id === 'pvVal'){ const v = parseFloat(String(t.value).replace(',', '.')); if(v > 0) { P.rasc.valor = Math.min(100, v); salvarRasc(); } }
     });
     box.addEventListener('change', e => {
@@ -18166,6 +18573,7 @@ if(typeof window !== 'undefined') (() => {
     if(a === 'sobe' && i > 0){ [R.itens[i - 1], R.itens[i]] = [R.itens[i], R.itens[i - 1]]; mexeu(); return; }
     if(a === 'desce' && i < R.itens.length - 1){ [R.itens[i + 1], R.itens[i]] = [R.itens[i], R.itens[i + 1]]; mexeu(); return; }
     if(a === 'limpaP'){ R.itens = []; mexeu(); return; }
+    if(a === 'modelo'){ const M = MODELOS[b.dataset.m]; if(!M) return; R.itens = M.itens.filter(([id]) => POR_ID[id]).map(([id, nv, q]) => ({ id, n: nv, q })); if(!R.titulo) R.titulo = M.titulo; mexeu(); return; }
     if(a === 'iniciar'){ P.conf = true; desenhar(); return; }
     if(a === 'confNao'){ P.conf = false; desenhar(); return; }
     if(a === 'confSim'){ P.conf = false; iniciarProva(); P.aba = 'res'; desenhar(); return; }
@@ -18175,6 +18583,7 @@ if(typeof window !== 'undefined') (() => {
     if(a === 'ver'){ P.ver = P.ver === b.dataset.k ? null : b.dataset.k; desenhar(); return; }
     if(a === 'verProva'){ P.verPid = b.dataset.pid; P.ver = null; desenhar(); return; }
     if(a === 'csv'){ baixarCSV(); return; }
+    if(a === 'reabrir'){ reabrirProva(b.dataset.pid); desenhar(); return; }
   }
 
   function iniciarProva(){
@@ -18183,7 +18592,7 @@ if(typeof window !== 'undefined') (() => {
     if(!lista.length) return;
     const turma = (estado.turma && estado.turma.nome) || '';
     const tit = (R.titulo || '').trim() || `Avaliação${turma ? ' — ' + turma : ''} — ${new Date().toLocaleDateString('pt-BR')}`;
-    P.atual = { pid: 'p' + Date.now().toString(36), titulo: tit, valor: R.valor || 10, emb: !!R.emb, lista, total: lista.length, turma, inicio: Date.now(), ativa: true, res: {}, enviado: {} };
+    P.atual = { pid: 'p' + Date.now().toString(36), titulo: tit, valor: R.valor || 10, emb: !!R.emb, lista, total: lista.length, turma, inicio: Date.now(), ativa: true, res: {}, enviado: {}, min: R.min || 0, fimEm: R.min ? Date.now() + R.min * 60000 : 0 };
     P.verPid = P.atual.pid; P.ver = null;
     salvarHist();
     alunosSala().forEach(enviarProva);
@@ -18194,19 +18603,29 @@ if(typeof window !== 'undefined') (() => {
     const k = chaveP(p), r = pv.res[k];
     if(r && r.st === 'entregue') return;
     pv.enviado[p.id] = Date.now();
-    try{ app.pub(`${BASE}/${app.room}/to/${p.id}`, { type: 'prova', pid: pv.pid, titulo: pv.titulo, valor: pv.valor, emb: pv.emb, lista: pv.lista, nomeReal: nomeRealDe(p.name), turma: pv.turma }); }catch(e){}
+    try{ app.pub(`${BASE}/${app.room}/to/${p.id}`, { type: 'prova', pid: pv.pid, titulo: pv.titulo, valor: pv.valor, emb: pv.emb, lista: pv.lista, nomeReal: nomeRealDe(p.name), turma: pv.turma, resta: pv.fimEm ? Math.max(0, pv.fimEm - Date.now()) : 0 }); }catch(e){}
+  }
+  function reabrirProva(pid){
+    if(P.atual && P.atual.ativa) return;
+    const h = lsG(LS_HIST, []), pv = (P.atual && P.atual.pid === pid) ? P.atual : h.find(x => x.pid === pid); if(!pv) return;
+    P.atual = pv; pv.ativa = true; pv.reaberta = (pv.reaberta || 0) + 1; delete pv.fim; pv.enviado = {}; P.encAte = 0;
+    pv.fimEm = pv.min ? Date.now() + pv.min * 60000 : 0;
+    P.verPid = pv.pid; salvarHist();
+    alunosSala().forEach(enviarProva);                                 // quem já entregou não recebe de novo
+    try{ app.toast('🔁 Prova reaberta: quem ainda não fez recebe agora', 'info'); }catch(e){}
   }
   function encerrarProva(){
     const pv = P.atual; if(!pv) return;
     pv.ativa = false; pv.fim = Date.now(); P.encAte = Date.now() + 45000;
     salvarHist();
     alunosSala().forEach(p => { try{ app.pub(`${BASE}/${app.room}/to/${p.id}`, { type: 'provaEncerra', pid: pv.pid }); }catch(e){} });
-    try{ app.toast('⏹ Prova encerrada. Os alunos voltam ao jogo.', 'info'); }catch(e){}
+    try{ app.toast('⏹ Prova encerrada. Quem ainda estava fazendo volta ao jogo.', 'info'); }catch(e){}
   }
   /* reenvio: quem ainda não confirmou recebe de novo; depois de encerrar, quem não entregou recebe o aviso de novo */
   setInterval(() => {
     if(app.mode !== 'teacher' || !app.host || app.host.isDemo || !P.atual || (estado.umaSala && estado.umaSala.parado)) return;
     const pv = P.atual;
+    if(pv.ativa && pv.fimEm && Date.now() > pv.fimEm + 4000){ encerrarProva(); return; }    // tempo acabou (o aluno entrega sozinho; isto recolhe quem ficou)
     if(pv.ativa){
       alunosSala().forEach(p => { const r = pv.res[chaveP(p)]; if(r && (r.st === 'entregue' || r.idOi === p.id)) return; if(Date.now() - (pv.enviado[p.id] || 0) > 3500) enviarProva(p); });
     } else if(P.encAte && Date.now() < P.encAte){
@@ -18279,7 +18698,7 @@ if(typeof window !== 'undefined') (() => {
       const s = sit0.apply(this, arguments);
       try{
         const pv = P.atual, r = pv && pv.res[chaveP(p)];
-        if(pv && pv.ativa && r) return Object.assign({}, s, r.st === 'entregue' ? { st: 'ok', txt: '✅ entregou a prova', ordem: 3 } : { st: 'ok', txt: `📝 na prova (${r.feitas || 0}/${pv.total})`, ordem: 3 });
+        if(pv && pv.ativa && r && r.st !== 'entregue') return Object.assign({}, s, { st: 'ok', txt: `📝 na prova (${r.feitas || 0}/${pv.total})`, ordem: 3 });     // quem entregou já voltou para a trilha
       }catch(e){}
       return s;
     };
@@ -18350,12 +18769,12 @@ if(typeof window !== 'undefined') (() => {
       }
       let lista = msg.lista.slice(); if(msg.emb) lista = shuffle(lista);
       A = { pid: msg.pid, room: app.room, titulo: msg.titulo, valor: msg.valor, lista, qs: lista.map(gerar), resp: lista.map(() => null), cur: 0, saidas: 0, iniciou: false, entregue: false,
-        nomeInf: /\s/.test(String(msg.nomeReal || '').trim()) ? msg.nomeReal : '', turmaInf: msg.turma || '', prev: null };
+        nomeInf: /\s/.test(String(msg.nomeReal || '').trim()) ? msg.nomeReal : '', turmaInf: msg.turma || '', prev: null, fim: msg.resta ? Date.now() + msg.resta : 0 };
       pausarJogo(); salvarA(); telaInicio(); pubHost('provaOi');
       return;
     }
     if(!A || msg.pid !== A.pid) return;
-    if(msg.type === 'provaOk'){ A.ok = true; salvarA(); clearInterval(A._tEnt); if(A.encerrada) voltarAoJogo(); return; }
+    if(msg.type === 'provaOk'){ A.ok = true; salvarA(); clearInterval(A._tEnt); setTimeout(() => { if(A && A.ok) voltarAoJogo(); }, 2500); return; }   // entregou: volta para a trilha (não fica esperando os outros)
     if(msg.type === 'provaEncerra'){
       A.encerrada = true;
       if(!A.entregue){ entregar(true); }
@@ -18373,7 +18792,7 @@ if(typeof window !== 'undefined') (() => {
   function telaInicio(){
     const n = A.qs.length;
     casca(`<div class="pa-corpo"><div class="pa-ini"><h2>📝 ${esc(A.titulo)}</h2>
-      <div class="inf">${n} ${n === 1 ? 'questão' : 'questões'} · vale ${virg(A.valor)} ${+A.valor === 1 ? 'ponto' : 'pontos'}</div>
+      <div class="inf">${n} ${n === 1 ? 'questão' : 'questões'} · vale ${virg(A.valor)} ${+A.valor === 1 ? 'ponto' : 'pontos'}${A.fim ? ` · ⏱ tempo: até ${new Date(A.fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</div>
       <label for="paNome">Seu nome completo</label><input id="paNome" maxlength="80" autocomplete="off" value="${esc(A.nomeInf || '')}" placeholder="Nome e sobrenome">
       <label for="paTurma">Sua turma</label><input id="paTurma" maxlength="30" autocomplete="off" value="${esc(A.turmaInf || '')}" placeholder="Ex.: 7º A">
       <div class="pa-regras">⚠️ A prova é feita em <b>tela cheia</b>.<br>Se você sair da tela cheia ou trocar de aba, a questão é trocada por outra e o professor fica sabendo.<br>Você pode voltar às questões e mudar a resposta antes de entregar.</div>
@@ -18382,7 +18801,7 @@ if(typeof window !== 'undefined') (() => {
   }
   function telaQuestao(){
     const i = A.cur, q = A.qs[i], n = A.qs.length, r = A.resp[i];
-    casca(`<div class="pa-topo"><div class="tt">📝 ${esc(A.titulo)}</div>
+    casca(`<div class="pa-topo"><div class="tt">📝 ${esc(A.titulo)}${A.fim ? ' <span id="paRel" style="margin-left:10px;color:#fde68a"></span>' : ''}</div>
       <div class="pa-nav">${A.qs.map((_, k) => `<button data-pa="ir" data-k="${k}" class="${k === i ? 'atual' : A.resp[k] != null ? 'feita' : ''}">${k + 1}</button>`).join('')}</div></div>
       <div class="pa-corpo"><div class="pa-card"><div class="pa-n">Questão ${i + 1} de ${n}</div>
         <div class="pa-q">${q.image ? `<div class="fig"><img alt="" src="${q.image}"></div>` : ''}<div class="lado"><div class="pa-enun">${txtHTML(q.text)}</div>
@@ -18391,7 +18810,7 @@ if(typeof window !== 'undefined') (() => {
         ${i < n - 1 ? '<button data-pa="prox" class="primary">Próxima ▶</button>' : '<button data-pa="entregar" class="ent">✅ Entregar prova</button>'}</div>`);
   }
   function telaEntregue(){
-    casca(`<div class="pa-msg"><div class="em">✅</div><h2>Prova entregue!</h2><p>Suas respostas foram enviadas ao professor.<br>Aguarde: quando o professor encerrar a prova, você volta ao jogo.</p></div>`);
+    casca(`<div class="pa-msg"><div class="em">✅</div><h2>Prova entregue!</h2><p>Suas respostas foram enviadas ao professor.<br>Você volta ao jogo em instantes…</p></div>`);
   }
   function confirmaEntrega(){
     const falta = A.resp.filter(x => x == null).length;
@@ -18401,7 +18820,7 @@ if(typeof window !== 'undefined') (() => {
       <div class="bts"><button data-pa="naoEnt">◀ Voltar</button><button class="primary" data-pa="simEnt" style="background:#16a34a;border-color:#86efac">✅ Entregar</button></div></div>`;
     o.appendChild(d);
   }
-  function entregar(forcado){
+  function entregar(forcado, motivo){
     if(!A || A.entregue) return;
     A.entregue = true; A.recolhida = !!forcado; A.ms = A.ini ? Date.now() - A.ini : 0;
     A.det = A.qs.map((q, k) => { const r = A.resp[k]; return { id: q.id, n: q.n, t: q.text, esc: r == null ? null : q.options[r], cer: q.options[q.correct], ok: r === q.correct }; });
@@ -18409,7 +18828,7 @@ if(typeof window !== 'undefined') (() => {
     salvarA();
     const bq = $('pvBloq'); if(bq) bq.remove();
     telaEntregue();
-    if(forcado){ const p = document.querySelector('#pvAluno .pa-msg p'); if(p) p.innerHTML = 'O professor encerrou a prova e suas respostas foram enviadas.<br>Voltando ao jogo…'; }
+    if(forcado){ const p = document.querySelector('#pvAluno .pa-msg p'); if(p) p.innerHTML = (motivo === 'tempo' ? 'O tempo da prova acabou' : 'O professor encerrou a prova') + ' e suas respostas foram enviadas.<br>Voltando ao jogo…'; }
     reenviarEntrega();
   }
   function reenviarEntrega(){
@@ -18442,6 +18861,13 @@ if(typeof window !== 'undefined') (() => {
     if(a === 'simEnt'){ entregar(false); return; }
   }
 
+  /* relógio da prova: mostra o tempo que falta e entrega sozinho quando acaba */
+  setInterval(() => {
+    if(!A || !A.fim || A.entregue) return;
+    const r = A.fim - Date.now();
+    if(r <= 0){ entregar(true, 'tempo'); return; }
+    const el = $('paRel'); if(el){ const m = Math.floor(r / 60000), sg = Math.floor(r / 1000) % 60; el.textContent = `⏱ ${m}:${String(sg).padStart(2, '0')}`; el.style.color = r < 120000 ? '#fca5a5' : '#fde68a'; }
+  }, 1000);
   /* saiu da tela cheia (ou trocou de aba): troca a questão, conta e bloqueia até voltar */
   let ultSaida = 0, descarregando = false;
   window.addEventListener('pagehide', () => { descarregando = true; });
@@ -18571,6 +18997,37 @@ escolherFonte = function(rec, sorte){
     return n === f.nivel ? f : Object.assign({}, f, { nivel: n });
   }catch(e){ return f; }
 };
+
+/* =========================================================================
+   ENUNCIADOS DE ÁREA COMO COMANDO
+   · "Qual é a área da figura?" → "Calcule a área da figura."
+   · "Qual é a área do trapézio? (área = …)" → "Calcule a área do trapézio. (área = …)"
+   Vale para as atividades p6_areaFig e area8 (na trilha e na prova).
+   · Paralelogramo e trapézio: a medida da altura ficava em cima do lado
+     inclinado; agora fica dentro da figura, ao lado da linha tracejada.
+   Bloco novo: wrappers de gerarQuestao e svgFigura (só texto e posição de rótulo;
+   números e respostas iguais).
+========================================================================= */
+const gerarQuestaoSemComandoArea = gerarQuestao;
+gerarQuestao = function(id, nivel){
+  const q = gerarQuestaoSemComandoArea.apply(this, arguments);
+  try{
+    if(q && (id === 'p6_areaFig' || id === 'area8') && typeof q.text === 'string')
+      q.text = q.text.replace(/^Qual é a área (d[oa]s? [^?]+)\?/, 'Calcule a área $1.');
+  }catch(e){}
+  return q;
+};
+if(typeof svgFigura === 'function'){
+  const svgFiguraSemAjuste = svgFigura;
+  svgFigura = function(tipo, m){
+    let s = svgFiguraSemAjuste.apply(this, arguments);
+    try{
+      if(tipo === 'para') s = s.replace('x="122" y="128" font-size="22" font-weight="bold" text-anchor="end"', 'x="140" y="128" font-size="22" font-weight="bold" text-anchor="start"');
+      if(tipo === 'trap') s = s.replace('x="132" y="128" font-size="22" font-weight="bold" text-anchor="end"', 'x="150" y="128" font-size="22" font-weight="bold" text-anchor="start"');
+    }catch(e){}
+    return s;
+  };
+}
 
 return { CAT, POR_ID, LIMITE, dicaDe, fracEmPe, lacunas, G, C, REGRA, gerarQuestao, novoRegistro, iniciar, escolherFonte, registrar, resumo, estado, IMG, testarTrilha, alternativas };
 })();
