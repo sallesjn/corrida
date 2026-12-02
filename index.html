@@ -18271,6 +18271,12 @@ if(typeof window !== 'undefined') (() => {
      prova é entregue sozinha e o professor vê a prova encerrada.
    · "🔁 Reabrir para quem não fez": a mesma prova volta a valer; quem já
      entregou não refaz; quem faltou faz e entra na mesma tabela/planilha.
+   · Contra o chute: tempo mínimo de leitura em cada questão (as
+     alternativas liberam depois de alguns segundos) e META de acerto (60%,
+     a média da escola). Quem entrega abaixo da meta faz a REVISÃO: vê cada
+     questão que errou com a resposta certa, o erro que cometeu e a dica, e
+     resolve uma parecida (números novos). A nota final = acertos da 1ª
+     tentativa + metade do que recuperar na revisão (sem passar do valor).
    Bloco novo: wrappers de app.onMessage, app.playerReceiveState,
    app.hostPlayerJoin e situacaoAluno + botão e telas próprias.
 ========================================================================= */
@@ -18282,7 +18288,8 @@ if(typeof window !== 'undefined') (() => {
   const ssS = (k, v) => { try{ sessionStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
   const ESTR = ['', '★☆☆', '★★☆', '★★★'];
   const virg = x => String(x).replace('.', ',');
-  const fmtNota = (ac, tot, val) => tot ? virg(Math.round(val * ac / tot * 10) / 10) : '0';
+  const fmtNota = (ac, tot, val) => tot ? virg(Math.round(Math.min(val, val * ac / tot) * 10) / 10) : '0';
+  const pontos = (r, pv) => (r.acertos || 0) + (pv.peso == null ? 0.5 : pv.peso) * (r.rec || 0);     // 1ª tentativa + metade do que recuperou na revisão
   const optHTML = (q, i) => q.optImgs && q.optImgs[i] ? `<img alt="" src="${q.optImgs[i]}">` : fracHTML(String(q.options[i]));
   const txtHTML = t => fracHTML(String(t || ''));
 
@@ -18386,6 +18393,14 @@ if(typeof window !== 'undefined') (() => {
   #pvAluno .pa-msg .em{font-size:64px}
   #pvAluno .pa-msg h2{font-size:28px;margin:10px 0}
   #pvAluno .pa-msg p{font-size:18px;color:#cbd5e1;line-height:1.45}
+  #pvAluno .pa-ler{height:8px;border-radius:6px;background:#e2e8f0;margin:-4px 0 12px;overflow:hidden}
+  #pvAluno .pa-ler i{display:block;height:100%;background:#7c3aed;width:0;transition:width linear}
+  #pvAluno .pa-lertxt{font-size:14px;font-weight:800;color:#6d28d9;margin-bottom:6px}
+  #pvAluno .pa-ops button.certa{background:#dcfce7;border-color:#16a34a}
+  #pvAluno .pa-ops button.errada{background:#fee2e2;border-color:#dc2626}
+  #pvAluno .pa-exp{margin-top:14px;background:#fffbeb;border:2px solid #f59e0b;border-radius:14px;padding:12px 14px;font-size:clamp(16px,1.9vw,21px);font-weight:700;line-height:1.4;color:#422006}
+  #pvAluno .pa-exp b.pe-ok{color:#15803d;font-size:inherit}#pvAluno .pa-exp b.pe-err{color:#b91c1c;font-size:inherit}
+  #pvAluno .pa-revtag{display:inline-block;background:#f59e0b;color:#1f2937;border-radius:999px;padding:2px 10px;font-size:14px;font-weight:900;margin-left:8px}
   #pvBloq{position:fixed;inset:0;z-index:9100;background:#7f1d1d;color:#fff;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center}
   #pvBloq .bx{max-width:560px}
   #pvBloq h2{font-size:28px;margin:0 0 10px}
@@ -18475,7 +18490,9 @@ if(typeof window !== 'undefined') (() => {
       <div class="pv-cfg"><div><label>Título</label><input id="pvTit" maxlength="80" placeholder="Ex.: Avaliação de Geometria" value="${esc(R.titulo)}"></div>
         <div><label>Vale (pontos)</label><input id="pvVal" type="number" min="0.5" max="100" step="0.5" value="${R.valor}"></div>
         <div><label>Tempo (min)</label><input id="pvMin" type="number" min="0" max="240" step="5" placeholder="sem" value="${R.min || ''}"></div></div>
-      <label class="pv-chk"><input type="checkbox" id="pvEmb"${R.emb ? ' checked' : ''}> Ordem das questões diferente para cada aluno</label>
+      <div class="pv-cfg" style="grid-template-columns:1fr 1fr"><div><label>Meta de acerto (abaixo dela, o aluno faz a revisão)</label><select id="pvMeta" style="width:100%;padding:8px 10px;font-size:15px">${[[0, 'Sem revisão'], [50, '50%'], [60, '60% (média da escola)'], [70, '70%']].map(([v, t]) => `<option value="${v}"${(R.meta == null ? 60 : R.meta) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+        <label class="pv-chk" style="margin:18px 0 0"><input type="checkbox" id="pvLer"${R.leitura !== false ? ' checked' : ''}> Tempo mínimo de leitura (contra o chute)</label></div>
+      <label class="pv-chk"><input type="checkbox" id="pvEmb"${R.emb ? ' checked' : ''}> Ordem diferente para cada aluno (sempre do ★ mais fácil para o ★★★ mais difícil)</label>
       ${R.itens.length ? R.itens.map((it, i) => { const d = POR_ID[it.id]; return `<div class="pv-it"><span class="num">${i + 1}.</span><span class="nm">${esc(d ? d.nome : it.id)}</span>
         <span class="est">${[1, 2, 3].map(k => `<button class="${it.n === k ? 'on' : ''}" data-pv="niv" data-i="${i}" data-n="${k}" title="${['', 'fácil', 'médio', 'difícil'][k]}">${'★'.repeat(k)}</button>`).join('')}</span>
         <span class="qt"><button data-pv="qmenos" data-i="${i}">−</button>${it.q}<button data-pv="qmais" data-i="${i}">＋</button></span>
@@ -18499,7 +18516,7 @@ if(typeof window !== 'undefined') (() => {
     ks.forEach(k => rows.push({ k, nome: res[k].nome, r: res[k] }));
     return rows.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   }
-  const situ = (pv, r) => !r ? (pv.ativa ? '⏳ recebendo…' : '— não fez') : r.st === 'entregue' ? (r.recolhida ? '⏹ recolhida ao encerrar' : '✅ entregue') : r.st === 'fazendo' ? '✏️ fazendo' : r.st === 'lendo' ? '📄 começando' : (pv.ativa ? '⏳ recebendo…' : '— não entregou');
+  const situ = (pv, r) => !r ? (pv.ativa ? '⏳ recebendo…' : '— não fez') : r.st === 'entregue' ? (r.recolhida ? '⏹ recolhida ao encerrar' : r.emRev === true ? '📖 fazendo a revisão' : r.emRev === 'feita' ? '✅ entregue + revisão' : '✅ entregue') : r.st === 'fazendo' ? '✏️ fazendo' : r.st === 'lendo' ? '📄 começando' : (pv.ativa ? '⏳ recebendo…' : '— não entregou');
   function resultadosHTML(){
     const hist = lsG(LS_HIST, []);
     const pv = P.atual && (!P.verPid || P.verPid === P.atual.pid) ? P.atual : (hist.find(x => x.pid === P.verPid) || P.atual || hist[0]);
@@ -18510,7 +18527,7 @@ if(typeof window !== 'undefined') (() => {
     let det = '';
     if(P.ver && pv.res[P.ver] && pv.res[P.ver].det){
       const r = pv.res[P.ver];
-      det = `<div class="pv-det"><b>${esc(r.nomeInf || r.nome)}</b> · ${esc(r.turmaInf || '')} · ${r.acertos} de ${tot} · nota ${fmtNota(r.acertos, tot, pv.valor)}
+      det = `<div class="pv-det"><b>${esc(r.nomeInf || r.nome)}</b> · ${esc(r.turmaInf || '')} · ${r.acertos} de ${tot} na 1ª tentativa${r.revTot ? ` · revisão: +${r.rec || 0} de ${r.revTot}` : ''} · nota ${fmtNota(pontos(r, pv), tot, pv.valor)}
         ${r.det.map((q, i) => `<div class="q"><b>${i + 1}.</b> ${txtHTML(q.t)}<br>Resposta do aluno: <b class="${q.ok ? 'ok' : 'err'}">${q.esc == null ? 'em branco' : txtHTML(q.esc)}</b>${q.ok ? ' ✔' : ` ✘ · certa: <b class="ok">${txtHTML(q.cer)}</b>`}</div>`).join('')}</div>`;
     }
     return `<div class="pv-sec"><div class="pv-topo2"><div class="tt">${esc(pv.titulo)} <small style="color:var(--muted)">· ${tot} questões · vale ${virg(pv.valor)} · ${new Date(pv.inicio).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small><br>
@@ -18519,10 +18536,11 @@ if(typeof window !== 'undefined') (() => {
       <button data-pv="csv">📥 Baixar planilha</button></div>
       ${P.confEnc ? `<div class="pv-conf">Encerrar a prova agora? Quem ainda não entregou terá a prova recolhida do jeito que está, e todos voltam ao jogo.
         <div class="bts"><button data-pv="encNao">Cancelar</button><button class="primary" data-pv="encSim">⏹ Encerrar</button></div></div>` : ''}
-      <table class="pv-tab"><tr><th>Aluno</th><th>Turma</th><th>Respondidas</th><th>Saídas da tela cheia</th><th>Situação</th><th>Acertos</th><th>Nota</th><th></th></tr>
+      <table class="pv-tab"><tr><th>Aluno</th><th>Turma</th><th>Respondidas</th><th>Saídas da tela cheia</th><th>Situação</th><th>Acertos (1ª)</th><th>Revisão</th><th title="respondeu assim que as alternativas liberaram e errou">⚡ Chutes</th><th>Nota</th><th></th></tr>
       ${rows.map(({ k, nome, r }) => `<tr class="${r && r.saidas ? 'sai' : ''}"><td><b>${esc(r && r.nomeInf || nomeRealDe(nome))}</b></td><td>${esc(r && r.turmaInf || '')}</td>
         <td class="n">${r ? (r.feitas || 0) : 0}/${tot}</td><td class="n s">${r ? (r.saidas || 0) + (r.semTela ? ' ⚠️ sem tela cheia' : '') : ''}</td><td>${situ(pv, r)}</td>
-        <td class="n">${r && r.st === 'entregue' ? r.acertos : ''}</td><td class="n">${r && r.st === 'entregue' ? fmtNota(r.acertos, tot, pv.valor) : ''}</td>
+        <td class="n">${r && r.st === 'entregue' ? r.acertos : ''}</td><td class="n">${r && r.st === 'entregue' && r.revTot ? (r.emRev === 'feita' ? `+${r.rec || 0} de ${r.revTot}` : '…') : ''}</td>
+        <td class="n" style="${r && r.rapidas >= 3 ? 'color:#f87171;font-weight:900' : ''}">${r && r.st === 'entregue' ? (r.rapidas || 0) : ''}</td><td class="n">${r && r.st === 'entregue' ? fmtNota(pontos(r, pv), tot, pv.valor) : ''}</td>
         <td>${r && r.det ? `<button data-pv="ver" data-k="${esc(k)}">${P.ver === k ? 'Fechar' : '👁 Respostas'}</button>` : ''}</td></tr>`).join('')}</table>
       ${det}
       ${outras.length ? `<div style="margin-top:14px;font-weight:800">Provas anteriores: ${outras.map(x => `<button data-pv="verProva" data-pid="${x.pid}" style="width:auto;padding:5px 10px;margin:3px;font-size:13px">${esc(x.titulo)} · ${new Date(x.inicio).toLocaleDateString('pt-BR')}</button>`).join('')}</div>` : ''}
@@ -18556,6 +18574,8 @@ if(typeof window !== 'undefined') (() => {
       const t = e.target;
       if(t.dataset.pvf){ P.filtro[t.dataset.pvf] = t.value; desenhar(); }
       else if(t.id === 'pvEmb'){ P.rasc.emb = t.checked; salvarRasc(); }
+      else if(t.id === 'pvMeta'){ P.rasc.meta = +t.value; salvarRasc(); }
+      else if(t.id === 'pvLer'){ P.rasc.leitura = t.checked; salvarRasc(); }
     });
     desenhar();
     clearInterval(P.tAbre);
@@ -18595,10 +18615,11 @@ if(typeof window !== 'undefined') (() => {
   function iniciarProva(){
     const R = P.rasc;
     const lista = []; R.itens.forEach(it => { for(let k = 0; k < it.q; k++) lista.push([it.id, it.n]); });
+    lista.sort((a, b) => a[1] - b[1]);                                   // do mais fácil (★) para o mais difícil (★★★)
     if(!lista.length) return;
     const turma = (estado.turma && estado.turma.nome) || '';
     const tit = (R.titulo || '').trim() || `Avaliação${turma ? ' — ' + turma : ''} — ${new Date().toLocaleDateString('pt-BR')}`;
-    P.atual = { pid: 'p' + Date.now().toString(36), titulo: tit, valor: R.valor || 10, emb: !!R.emb, lista, total: lista.length, turma, inicio: Date.now(), ativa: true, res: {}, enviado: {}, min: R.min || 0, fimEm: R.min ? Date.now() + R.min * 60000 : 0 };
+    P.atual = { pid: 'p' + Date.now().toString(36), titulo: tit, valor: R.valor || 10, emb: !!R.emb, lista, total: lista.length, turma, inicio: Date.now(), ativa: true, res: {}, enviado: {}, min: R.min || 0, fimEm: R.min ? Date.now() + R.min * 60000 : 0, meta: R.meta == null ? 60 : R.meta, leitura: R.leitura !== false, peso: 0.5 };
     P.verPid = P.atual.pid; P.ver = null;
     salvarHist();
     alunosSala().forEach(enviarProva);
@@ -18609,7 +18630,7 @@ if(typeof window !== 'undefined') (() => {
     const k = chaveP(p), r = pv.res[k];
     if(r && r.st === 'entregue') return;
     pv.enviado[p.id] = Date.now();
-    try{ app.pub(`${BASE}/${app.room}/to/${p.id}`, { type: 'prova', pid: pv.pid, titulo: pv.titulo, valor: pv.valor, emb: pv.emb, lista: pv.lista, nomeReal: nomeRealDe(p.name), turma: pv.turma, resta: pv.fimEm ? Math.max(0, pv.fimEm - Date.now()) : 0 }); }catch(e){}
+    try{ app.pub(`${BASE}/${app.room}/to/${p.id}`, { type: 'prova', pid: pv.pid, titulo: pv.titulo, valor: pv.valor, emb: pv.emb, lista: pv.lista, nomeReal: nomeRealDe(p.name), turma: pv.turma, resta: pv.fimEm ? Math.max(0, pv.fimEm - Date.now()) : 0, meta: pv.meta || 0, leitura: pv.leitura !== false }); }catch(e){}
   }
   function reabrirProva(pid){
     if(P.atual && P.atual.ativa) return;
@@ -18653,10 +18674,14 @@ if(typeof window !== 'undefined') (() => {
     else if(msg.type === 'provaResp'){ if(r.st !== 'entregue'){ r.st = 'fazendo'; r.feitas = msg.feitas || 0; } }
     else if(msg.type === 'provaEntrega'){
       if(r.st !== 'entregue'){
-        r.st = 'entregue'; r.feitas = msg.feitas || 0; r.acertos = msg.acertos || 0; r.det = Array.isArray(msg.det) ? msg.det.slice(0, 200) : []; r.ms = msg.ms || 0; r.fim = Date.now(); r.recolhida = !!msg.recolhida;
+        r.st = 'entregue'; r.feitas = msg.feitas || 0; r.acertos = msg.acertos || 0; r.det = Array.isArray(msg.det) ? msg.det.slice(0, 200) : []; r.ms = msg.ms || 0; r.fim = Date.now(); r.recolhida = !!msg.recolhida; r.rapidas = msg.rapidas || 0; r.emRev = !!msg.vaiRevisar; r.revTot = msg.vaiRevisar ? (msg.revTot || 0) : 0;
         if(!r.recolhida) try{ app.toast(`✅ <b>${esc(r.nomeInf || p.name)}</b> entregou a prova`, 'info'); }catch(e){}
       }
       try{ app.pub(`${BASE}/${app.room}/to/${p.id}`, { type: 'provaOk', pid: pv.pid }); }catch(e){}
+    }
+    else if(msg.type === 'provaRev'){
+      if(r.st === 'entregue' && r.emRev !== 'feita'){ r.rec = Math.max(0, Math.min(msg.rec || 0, r.revTot || 99)); r.revDet = Array.isArray(msg.revDet) ? msg.revDet.slice(0, 200) : []; r.emRev = 'feita'; r.rapidas = Math.max(r.rapidas || 0, msg.rapidas || 0); }
+      try{ app.pub(`${BASE}/${app.room}/to/${p.id}`, { type: 'provaRevOk', pid: pv.pid }); }catch(e){}
     }
     p._visto = Date.now();
     salvarHist();
@@ -18666,12 +18691,12 @@ if(typeof window !== 'undefined') (() => {
     const hist = lsG(LS_HIST, []);
     const pv = P.atual && (!P.verPid || P.verPid === P.atual.pid) ? P.atual : (hist.find(x => x.pid === P.verPid) || P.atual); if(!pv) return;
     const c = v => { const s = String(v == null ? '' : v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const cab = ['Aluno', 'Turma', 'Acertos', 'Questões', 'Nota', 'Vale', 'Saídas da tela cheia', 'Tempo (min)', 'Situação'];
+    const cab = ['Aluno', 'Turma', 'Acertos (1ª tentativa)', 'Recuperadas na revisão', 'Questões', 'Nota', 'Vale', 'Chutes prováveis (resposta imediata e errada)', 'Saídas da tela cheia', 'Tempo (min)', 'Situação'];
     for(let i = 1; i <= pv.total; i++) cab.push('Q' + i);
     const ls = [cab.map(c).join(';')];
     linhas(pv).forEach(({ nome, r }) => {
       const ent = r && r.st === 'entregue';
-      const l = [r && r.nomeInf || nomeRealDe(nome), r && r.turmaInf || '', ent ? r.acertos : '', pv.total, ent ? fmtNota(r.acertos, pv.total, pv.valor) : '', virg(pv.valor), r ? (r.saidas || 0) : '',
+      const l = [r && r.nomeInf || nomeRealDe(nome), r && r.turmaInf || '', ent ? r.acertos : '', ent && r.revTot ? (r.rec || 0) + ' de ' + r.revTot : '', pv.total, ent ? fmtNota(pontos(r, pv), pv.total, pv.valor) : '', virg(pv.valor), ent ? (r.rapidas || 0) : '', r ? (r.saidas || 0) : '',
         ent && r.ms ? virg(Math.round(r.ms / 6000) / 10) : '', situ(pv, r).replace(/^\S+\s/, '')];
       for(let i = 0; i < pv.total; i++){ const q = ent && r.det && r.det[i]; l.push(!q ? '' : q.esc == null ? 'em branco' : q.ok ? 'certa' : 'errada'); }
       ls.push(l.map(c).join(';'));
@@ -18704,7 +18729,7 @@ if(typeof window !== 'undefined') (() => {
       const s = sit0.apply(this, arguments);
       try{
         const pv = P.atual, r = pv && pv.res[chaveP(p)];
-        if(pv && pv.ativa && r && r.st !== 'entregue') return Object.assign({}, s, { st: 'ok', txt: `📝 na prova (${r.feitas || 0}/${pv.total})`, ordem: 3 });     // quem entregou já voltou para a trilha
+        if(pv && pv.ativa && r && (r.st !== 'entregue' || r.emRev === true)) return Object.assign({}, s, { st: 'ok', txt: `📝 na prova (${r.feitas || 0}/${pv.total})`, ordem: 3 });     // quem entregou já voltou para a trilha
       }catch(e){}
       return s;
     };
@@ -18733,7 +18758,9 @@ if(typeof window !== 'undefined') (() => {
   let A = null;          // prova do aluno
   const salvarA = () => { if(A) ssS(SS_ALUNO, A); };
   const pubHost = (type, extra) => { try{ app.pub(`${BASE}/${app.room}/tohost`, Object.assign({ type, id: app.playerId, pid: A.pid, saidas: A.saidas, semTela: !!A.semTela, nomeInf: A.nomeInf || '', turmaInf: A.turmaInf || '', feitas: A.resp.filter(x => x != null).length }, extra || {})); }catch(e){} };
-  const gerar = ([id, n]) => { const q = gerarQuestao(id, n); return { text: q.text, image: q.image || '', options: q.options.map(String), optImgs: q.optImgs || null, correct: q.correct, id, n }; };
+  const gerar = ([id, n]) => { const q = gerarQuestao(id, n); return { text: q.text, image: q.image || '', options: q.options.map(String), optImgs: q.optImgs || null, correct: q.correct, id, n, erros: q.erros || null, meta: q.meta || {} }; };
+  const tLeitura = q => 3000 + ((q.text || '').length > 90 ? 2000 : 0) + (q.image ? 1000 : 0);     // tempo mínimo antes de liberar as alternativas
+  const dicaQ = q => { try{ return dicaDe({ trilha: { id: q.id, nivel: q.n }, meta: q.meta || {} }); }catch(e){ return ''; } };
 
   function pausarJogo(){
     const pl = app.player;
@@ -18773,16 +18800,19 @@ if(typeof window !== 'undefined') (() => {
         pubHost('provaOi');
         return;
       }
-      let lista = msg.lista.slice(); if(msg.emb) lista = shuffle(lista);
+      let lista = msg.lista.slice().sort((a, b) => a[1] - b[1]);       // sempre do mais fácil para o mais difícil
+      if(msg.emb) lista = [1, 2, 3].flatMap(nv => shuffle(lista.filter(x => x[1] === nv)));   // embaralha só dentro do mesmo nível
       A = { pid: msg.pid, room: app.room, titulo: msg.titulo, valor: msg.valor, lista, qs: lista.map(gerar), resp: lista.map(() => null), cur: 0, saidas: 0, iniciou: false, entregue: false,
-        nomeInf: /\s/.test(String(msg.nomeReal || '').trim()) ? msg.nomeReal : '', turmaInf: msg.turma || '', prev: null, fim: msg.resta ? Date.now() + msg.resta : 0 };
+        nomeInf: /\s/.test(String(msg.nomeReal || '').trim()) ? msg.nomeReal : '', turmaInf: msg.turma || '', prev: null, fim: msg.resta ? Date.now() + msg.resta : 0, meta: msg.meta || 0, leitura: msg.leitura !== false, lido: [], tIni: [], rapidas: 0 };
       pausarJogo(); salvarA(); telaInicio(); pubHost('provaOi');
       return;
     }
     if(!A || msg.pid !== A.pid) return;
-    if(msg.type === 'provaOk'){ A.ok = true; salvarA(); clearInterval(A._tEnt); setTimeout(() => { if(A && A.ok) voltarAoJogo(); }, 2500); return; }   // entregou: volta para a trilha (não fica esperando os outros)
+    if(msg.type === 'provaOk'){ A.ok = true; salvarA(); clearInterval(A._tEnt); if(A.fase !== 'rev') setTimeout(() => { if(A && A.ok && A.fase !== 'rev') voltarAoJogo(); }, 2500); return; }
+    if(msg.type === 'provaRevOk'){ A.revOk = true; clearInterval(A._tRev); setTimeout(() => { if(A && A.revOk) voltarAoJogo(); }, 2500); return; }   // entregou: volta para a trilha (não fica esperando os outros)
     if(msg.type === 'provaEncerra'){
       A.encerrada = true;
+      if(A.fase === 'rev'){ fimRevisao(); return; }
       if(!A.entregue){ entregar(true); }
       else if(A.ok) voltarAoJogo();
       else reenviarEntrega();
@@ -18811,12 +18841,84 @@ if(typeof window !== 'undefined') (() => {
       <div class="pa-nav">${A.qs.map((_, k) => `<button data-pa="ir" data-k="${k}" class="${k === i ? 'atual' : A.resp[k] != null ? 'feita' : ''}">${k + 1}</button>`).join('')}</div></div>
       <div class="pa-corpo"><div class="pa-card"><div class="pa-n">Questão ${i + 1} de ${n}</div>
         <div class="pa-q">${q.image ? `<div class="fig"><img alt="" src="${q.image}"></div>` : ''}<div class="lado"><div class="pa-enun">${txtHTML(q.text)}</div>
-          <div class="pa-ops">${q.options.map((o, k) => `<button data-pa="resp" data-k="${k}" class="${r === k ? 'esc' : ''}">${optHTML(q, k)}</button>`).join('')}</div></div></div></div></div>
+          ${leituraHTML(i)}<div class="pa-ops">${q.options.map((o, k) => `<button data-pa="resp" data-k="${k}" class="${r === k ? 'esc' : ''}"${A.leitura && !A.lido[i] ? ' disabled' : ''}>${optHTML(q, k)}</button>`).join('')}</div></div></div></div></div>
       <div class="pa-rod"><button data-pa="ant"${i === 0 ? ' disabled style="opacity:.4"' : ''}>◀ Anterior</button>
         ${i < n - 1 ? '<button data-pa="prox" class="primary">Próxima ▶</button>' : '<button data-pa="entregar" class="ent">✅ Entregar prova</button>'}</div>`);
+    iniciarLeitura(i, q);
+  }
+  /* tempo mínimo de leitura: as alternativas liberam depois de alguns segundos (só na primeira vez que a questão aparece) */
+  function leituraHTML(i){
+    if(!A.leitura || A.lido[i]) return '';
+    return `<div class="pa-lertxt">👀 Leia com atenção…</div><div class="pa-ler"><i id="paLerBar"></i></div>`;
+  }
+  function iniciarLeitura(i, q, depois){
+    if(!A.leitura || A.lido[i]){ if(!A.tIni[i]) A.tIni[i] = Date.now(); return; }
+    const t = tLeitura(q), bar = $('paLerBar');
+    if(bar){ requestAnimationFrame(() => { bar.style.transitionDuration = t + 'ms'; bar.style.width = '100%'; }); }
+    clearTimeout(A._tLer);
+    A._tLer = setTimeout(() => { if(!A || A.cur !== i && A.fase !== 'rev') return; A.lido[i] = true; A.tIni[i] = Date.now(); salvarA(); (depois || telaQuestao)(); }, t);
   }
   function telaEntregue(){
     casca(`<div class="pa-msg"><div class="em">✅</div><h2>Prova entregue!</h2><p>Suas respostas foram enviadas ao professor.<br>Você volta ao jogo em instantes…</p></div>`);
+  }
+  /* ---------- REVISÃO (abaixo da meta) ---------- */
+  function telaRevisaoInicio(){
+    const n = A.revLista.length;
+    casca(`<div class="pa-msg"><div class="em">📖</div><h2>Vamos revisar!</h2><p>Você ainda não chegou a ${A.meta}% de acerto.<br>Vamos ver juntos as <b>${n}</b> ${n === 1 ? 'questão que você errou' : 'questões que você errou'}: você vê a resposta certa, entende o erro e resolve uma parecida.<br>Cada parecida que você acertar melhora a sua nota.</p>
+      <button class="pa-big" data-pa="revComeca" style="max-width:420px;margin-top:10px">▶ Começar a revisão</button></div>`);
+  }
+  function topoRev(){
+    return `<div class="pa-topo"><div class="tt">📖 Revisão${A.fim ? ' <span id="paRel" style="margin-left:10px;color:#fde68a"></span>' : ''}<span class="pa-revtag">${A.revIdx + 1} de ${A.revLista.length}</span></div></div>`;
+  }
+  function telaRevisao(etapa){
+    if(etapa) A.revEtapa = etapa;
+    if(A.revIdx >= A.revLista.length){ fimRevisao(); return; }
+    const k = A.revLista[A.revIdx], q = A.qs[k], marcou = A.resp[k];
+    if(A.revEtapa === 'ver'){
+      const erro = marcou != null && q.erros && q.erros[marcou] ? q.erros[marcou] : '';
+      casca(topoRev() + `<div class="pa-corpo"><div class="pa-card"><div class="pa-n">Questão ${k + 1} da prova</div>
+        <div class="pa-q">${q.image ? `<div class="fig"><img alt="" src="${q.image}"></div>` : ''}<div class="lado"><div class="pa-enun">${txtHTML(q.text)}</div>
+          <div class="pa-ops">${q.options.map((o, j) => `<button disabled class="${j === q.correct ? 'certa' : j === marcou ? 'errada' : ''}" style="opacity:1">${optHTML(q, j)}</button>`).join('')}</div>
+          <div class="pa-exp">${marcou == null ? 'Você deixou esta em branco.' : `Você marcou <b class="pe-err">${txtHTML(q.options[marcou])}</b>${erro ? (/^(não |nem |\S+(ou|eu|iu|ez|ôs)\b)/i.test(erro) ? `: parece que você <b>${esc(erro)}</b>.` : `. Atenção: <b>${esc(erro)}</b>.`) : '.'}`}<br>A resposta certa é <b class="pe-ok">${txtHTML(q.options[q.correct])}</b>.<br>💡 ${esc(dicaQ(q))}</div></div></div></div></div>
+        <div class="pa-rod"><span></span><button class="primary" data-pa="revParecida">Entendi, quero tentar uma parecida ▶</button></div>`);
+      return;
+    }
+    if(A.revEtapa === 'tenta'){
+      if(!A.revQ || A.revQk !== k){ A.revQ = gerar(A.lista[k]); A.revQk = k; A.revLido = false; A.revResp = null; salvarA(); }
+      const p = A.revQ;
+      casca(topoRev() + `<div class="pa-corpo"><div class="pa-card"><div class="pa-n">Questão parecida (números novos)</div>
+        <div class="pa-q">${p.image ? `<div class="fig"><img alt="" src="${p.image}"></div>` : ''}<div class="lado"><div class="pa-enun">${txtHTML(p.text)}</div>
+          ${A.leitura && !A.revLido ? '<div class="pa-lertxt">👀 Leia com atenção…</div><div class="pa-ler"><i id="paLerBar"></i></div>' : ''}
+          <div class="pa-ops">${p.options.map((o, j) => `<button data-pa="revOp" data-k="${j}"${A.leitura && !A.revLido ? ' disabled' : ''}>${optHTML(p, j)}</button>`).join('')}</div></div></div></div></div>`);
+      if(A.leitura && !A.revLido){
+        const t = tLeitura(p), bar = $('paLerBar'); if(bar) requestAnimationFrame(() => { bar.style.transitionDuration = t + 'ms'; bar.style.width = '100%'; });
+        clearTimeout(A._tLer); A._tLer = setTimeout(() => { if(!A || A.fase !== 'rev') return; A.revLido = true; A.revT = Date.now(); telaRevisao(); }, t);
+      } else if(!A.revT) A.revT = Date.now();
+      return;
+    }
+    // resultado da parecida
+    const p = A.revQ, ok = A.revResp === p.correct;
+    casca(topoRev() + `<div class="pa-corpo"><div class="pa-card"><div class="pa-n">Questão parecida</div>
+      <div class="pa-q">${p.image ? `<div class="fig"><img alt="" src="${p.image}"></div>` : ''}<div class="lado"><div class="pa-enun">${txtHTML(p.text)}</div>
+        <div class="pa-ops">${p.options.map((o, j) => `<button disabled style="opacity:1" class="${j === p.correct ? 'certa' : j === A.revResp ? 'errada' : ''}">${optHTML(p, j)}</button>`).join('')}</div>
+        <div class="pa-exp">${ok ? '✅ <b class="pe-ok">Acertou!</b> Agora você pegou o jeito.' : `❌ Ainda não. A certa é <b class="pe-ok">${txtHTML(p.options[p.correct])}</b>.<br>💡 ${esc(dicaQ(p))}`}</div></div></div></div></div>
+      <div class="pa-rod"><span></span><button class="primary" data-pa="revProx">${A.revIdx + 1 < A.revLista.length ? 'Próxima ▶' : 'Terminar a revisão ✅'}</button></div>`);
+  }
+  function respRevisao(j){
+    if(!A || A.revEtapa !== 'tenta' || A.revResp != null) return;
+    const p = A.revQ; A.revResp = j;
+    const ok = j === p.correct; if(ok) A.rec++;
+    if(A.revT && Date.now() - A.revT < 1200 && A.leitura && !ok) A.rapidas++;
+    A.revDet.push({ id: p.id, n: p.n, t: p.text, esc: p.options[j], cer: p.options[p.correct], ok, orig: A.revLista[A.revIdx] });
+    A.revQ = p; A.revT = 0; A.revEtapa = 'res'; salvarA(); telaRevisao();
+  }
+  function fimRevisao(){
+    if(!A || A.fase !== 'rev') return;
+    A.fase = 'revFim'; salvarA();
+    const n = A.revLista.length;
+    casca(`<div class="pa-msg"><div class="em">🎉</div><h2>Revisão concluída!</h2><p>Você acertou <b>${A.rec}</b> de ${n} ${n === 1 ? 'questão parecida' : 'questões parecidas'}.<br>Suas respostas foram enviadas ao professor.<br>Você volta ao jogo em instantes…</p></div>`);
+    const manda = () => { if(!A || A.revOk){ clearInterval(A && A._tRev); return; } pubHost('provaRev', { rec: A.rec, revDet: A.revDet, rapidas: A.rapidas || 0 }); };
+    clearInterval(A._tRev); manda(); A._tRev = setInterval(manda, 3000);
   }
   function confirmaEntrega(){
     const falta = A.resp.filter(x => x == null).length;
@@ -18831,15 +18933,19 @@ if(typeof window !== 'undefined') (() => {
     A.entregue = true; A.recolhida = !!forcado; A.ms = A.ini ? Date.now() - A.ini : 0;
     A.det = A.qs.map((q, k) => { const r = A.resp[k]; return { id: q.id, n: q.n, t: q.text, esc: r == null ? null : q.options[r], cer: q.options[q.correct], ok: r === q.correct }; });
     A.acertos = A.det.filter(x => x.ok).length;
+    const errou = A.det.map((x, k) => x.ok ? -1 : k).filter(k => k >= 0);
+    A.vaiRevisar = !forcado && A.meta > 0 && A.acertos * 100 / A.qs.length < A.meta && errou.length > 0;
+    if(A.vaiRevisar){ A.fase = 'rev'; A.revLista = errou; A.revIdx = 0; A.rec = 0; A.revDet = []; A.revEtapa = 'ver'; }
     salvarA();
     const bq = $('pvBloq'); if(bq) bq.remove();
+    if(A.vaiRevisar){ reenviarEntrega(); telaRevisaoInicio(); return; }
     telaEntregue();
     if(forcado){ const p = document.querySelector('#pvAluno .pa-msg p'); if(p) p.innerHTML = (motivo === 'tempo' ? 'O tempo da prova acabou' : 'O professor encerrou a prova') + ' e suas respostas foram enviadas.<br>Voltando ao jogo…'; }
     reenviarEntrega();
   }
   function reenviarEntrega(){
     if(!A) return;
-    const manda = () => { if(!A || A.ok) { clearInterval(A && A._tEnt); return; } pubHost('provaEntrega', { acertos: A.acertos, det: A.det, ms: A.ms, recolhida: !!A.recolhida }); };
+    const manda = () => { if(!A || A.ok) { clearInterval(A && A._tEnt); return; } pubHost('provaEntrega', { acertos: A.acertos, det: A.det, ms: A.ms, recolhida: !!A.recolhida, rapidas: A.rapidas || 0, vaiRevisar: !!A.vaiRevisar, revTot: A.vaiRevisar ? A.revLista.length : 0 }); };
     clearInterval(A._tEnt); manda(); A._tEnt = setInterval(manda, 3000);
   }
   function telaCheia(){
@@ -18861,17 +18967,33 @@ if(typeof window !== 'undefined') (() => {
     if(a === 'ir'){ A.cur = +b.dataset.k; salvarA(); telaQuestao(); return; }
     if(a === 'ant' && A.cur > 0){ A.cur--; salvarA(); telaQuestao(); return; }
     if(a === 'prox' && A.cur < A.qs.length - 1){ A.cur++; salvarA(); telaQuestao(); return; }
-    if(a === 'resp'){ A.resp[A.cur] = +b.dataset.k; salvarA(); telaQuestao(); pubHost('provaResp'); return; }
+    if(a === 'resp'){
+      if(A.resp[A.cur] == null && A.tIni[A.cur] && Date.now() - A.tIni[A.cur] < 1200 && A.leitura && +b.dataset.k !== A.qs[A.cur].correct) A.rapidas++;   // chute provável: respondeu assim que liberou E errou
+      A.resp[A.cur] = +b.dataset.k; salvarA(); telaQuestao(); pubHost('provaResp'); return; }
+    if(a === 'revOp'){ respRevisao(+b.dataset.k); return; }
+    if(a === 'revParecida'){ telaRevisao('tenta'); return; }
+    if(a === 'revProx'){ A.revIdx++; A.revEtapa = 'ver'; salvarA(); telaRevisao(); return; }
     if(a === 'entregar'){ confirmaEntrega(); return; }
+    if(a === 'revComeca'){ A.revEtapa = 'ver'; salvarA(); telaRevisao(); return; }
     if(a === 'naoEnt'){ const d = document.querySelector('#pvAluno .pa-conf'); if(d) d.remove(); return; }
     if(a === 'simEnt'){ entregar(false); return; }
   }
 
+  /* recarregou a página no meio da revisão: a revisão volta de onde estava (o professor não reenvia a prova para quem já entregou) */
+  setInterval(() => {
+    try{
+      if(A || app.mode === 'teacher' || !app.room) return;
+      const sv = ssG(SS_ALUNO); if(!sv || sv.room !== app.room || (sv.fase !== 'rev' && sv.fase !== 'revFim')) return;
+      if(!['playing', 'idle', 'done'].includes(app.player.phase)) return;
+      A = sv; A.ultEstado = null; pausarJogo();
+      if(A.fase === 'rev'){ telaRevisao(); saida('recarregou'); } else { A.fase = 'rev'; fimRevisao(); }
+    }catch(e){}
+  }, 3000);
   /* relógio da prova: mostra o tempo que falta e entrega sozinho quando acaba */
   setInterval(() => {
-    if(!A || !A.fim || A.entregue) return;
+    if(!A || !A.fim || (A.entregue && A.fase !== 'rev')) return;
     const r = A.fim - Date.now();
-    if(r <= 0){ entregar(true, 'tempo'); return; }
+    if(r <= 0){ if(A.fase === 'rev') fimRevisao(); else entregar(true, 'tempo'); return; }
     const el = $('paRel'); if(el){ const m = Math.floor(r / 60000), sg = Math.floor(r / 1000) % 60; el.textContent = `⏱ ${m}:${String(sg).padStart(2, '0')}`; el.style.color = r < 120000 ? '#fca5a5' : '#fde68a'; }
   }, 1000);
   /* saiu da tela cheia (ou trocou de aba): troca a questão, conta e bloqueia até voltar */
@@ -18879,19 +19001,21 @@ if(typeof window !== 'undefined') (() => {
   window.addEventListener('pagehide', () => { descarregando = true; });
   window.addEventListener('beforeunload', () => { descarregando = true; });
   function saida(motivo){
-    if(!A || !A.iniciou || A.entregue || (descarregando && motivo !== 'recarregou')) return;     // recarregar conta uma vez só (quando a prova volta)
+    const naRev = A && A.fase === 'rev';
+    if(!A || !A.iniciou || (A.entregue && !naRev) || (descarregando && motivo !== 'recarregou')) return;     // recarregar conta uma vez só (quando a prova volta)
     const agora = Date.now(); if(agora - ultSaida < 1500 && motivo !== 'recarregou') return; ultSaida = agora;
     A.saidas++;
-    const i = A.cur; A.qs[i] = gerar(A.lista[i]); A.resp[i] = null;
-    salvarA(); telaQuestao(); pubHost('provaResp');
+    const i = A.cur;
+    if(naRev){ if(A.revEtapa === 'tenta'){ A.revQ = null; A.revLido = false; } salvarA(); telaRevisao(); pubHost('provaResp'); }   // na revisão: a parecida é trocada
+    else { A.qs[i] = gerar(A.lista[i]); A.resp[i] = null; salvarA(); telaQuestao(); pubHost('provaResp'); }
     if(A.semTela && motivo !== 'recarregou' && !document.fullscreenEnabled) return;
     let bq = $('pvBloq');
     if(!bq){ bq = document.createElement('div'); bq.id = 'pvBloq'; document.body.appendChild(bq); }
-    bq.innerHTML = `<div class="bx"><h2>⚠️ Você saiu da tela cheia</h2><p>A questão ${i + 1} foi trocada por outra e o professor foi avisado.<br>Volte para a tela cheia para continuar a prova.</p><button id="pvVolta">↩️ Voltar para a tela cheia</button></div>`;
+    bq.innerHTML = `<div class="bx"><h2>⚠️ Você saiu da tela cheia</h2><p>${naRev ? 'A questão foi trocada' : `A questão ${i + 1} foi trocada por outra`} e o professor foi avisado.<br>Volte para a tela cheia para continuar a prova.</p><button id="pvVolta">↩️ Voltar para a tela cheia</button></div>`;
     $('pvVolta').onclick = () => telaCheia().then(() => { const x = $('pvBloq'); if(x) x.remove(); });
   }
   document.addEventListener('fullscreenchange', () => {
-    if(!A || !A.iniciou || A.entregue) return;
+    if(!A || !A.iniciou || (A.entregue && A.fase !== 'rev')) return;
     if(document.fullscreenElement){ const x = $('pvBloq'); if(x) x.remove(); return; }
     saida('tela');
   });
@@ -19034,6 +19158,72 @@ if(typeof svgFigura === 'function'){
     return s;
   };
 }
+
+/* =========================================================================
+   OS NOMES DA TURMA NÃO SE PERDEM MAIS
+   · Problema: ao criar a sala, a lista de nomes era lida da caixa de texto do
+     cartão da Trilha. Quem tinha entrado escrevendo o nome ("Não achei meu
+     nome") ia para a lista, mas a caixa não era atualizada; na sala seguinte a
+     lista voltava a ser a da caixa (ou ficava vazia, se a caixa não estava na
+     tela) e o aluno tinha que escrever o nome de novo, toda aula.
+   · Agora:
+       – ao criar a sala, a lista junta o que já estava guardado + a caixa +
+         os alunos que a turma já conhece (nada some sozinho);
+       – a caixa de texto acompanha a lista (quando o professor não está
+         digitando nela);
+       – ao abrir a página, os alunos conhecidos que tinham sumido da lista
+         voltam para ela.
+     Tirar um aluno continua do mesmo jeito: apagar o nome na caixa.
+   Bloco novo: wrapper de app.createRoom + uma conferência a cada 2 s.
+========================================================================= */
+if(typeof window !== 'undefined') (() => {
+  const reais = () => (estado.turma && estado.turma.reais) || {};
+  const uniao = (...ls) => { const k = new Set(), out = []; ls.flat().forEach(n => { const s = normNome(n || ''); if(s && !k.has(s)){ k.add(s); out.push(String(n).trim()); } }); return out; };
+  const caixa = () => { const ta = $('trNomes'); return ta ? String(ta.value || '').split('\n').map(s => s.trim()).filter(Boolean) : []; };
+  /* conhecidos = rótulos com nome real guardado e com progresso na turma */
+  const removidos = () => (estado.turma && (estado.turma.removidos || (estado.turma.removidos = []))) || [];
+  const conhecidos = () => { const A = (estado.turma && estado.turma.alunos) || {}, rm = new Set(removidos()); return Object.keys(reais()).filter(r => A[normNome(r)] && !rm.has(normNome(r))); };
+  /* o professor apagou um nome na caixa: ele não volta sozinho (até ser escrito de novo) */
+  document.addEventListener('input', e => {
+    if(!e.target || e.target.id !== 'trNomes' || app.mode !== 'teacher') return;
+    const antes = [...(estado.cfg.nomes || [])];
+    setTimeout(() => {
+      try{
+        const agora = new Set((estado.cfg.nomes || []).map(normNome)), agoraReal = new Set(caixa().map(normNome)), rm = removidos();
+        antes.forEach(r => { const k = normNome(r), kr = normNome(reais()[r] || ''); if(!agora.has(k) && !agoraReal.has(kr) && !rm.includes(k)) rm.push(k); });
+        estado.turma.removidos = rm.filter(k => !agora.has(k) && !caixa().some(n => normNome(n) === k || normNome(reais()[Object.keys(reais()).find(x => normNome(x) === k)] || '') === normNome(n)));
+        salvarTurmaLocal();
+      }catch(err){}
+    }, 0);
+  }, true);
+  function juntar(antes){
+    const c = estado.cfg; if(app.mode !== 'teacher') return;
+    const novo = uniao(antes || [], c.nomes || [], conhecidos());
+    if(JSON.stringify(novo) !== JSON.stringify(c.nomes || [])){
+      c.nomes = novo;
+      try{ estado.normalizarNomes && estado.normalizarNomes(); }catch(e){}
+      try{ salvarCfg(); salvarTurmaLocal(); }catch(e){}
+    }
+  }
+  const cr0 = app.createRoom;
+  app.createRoom = function(){
+    const antes = uniao(estado.cfg.nomes || [], caixa());
+    const r = cr0.apply(this, arguments);
+    try{ if(this.mode === 'teacher' && !(this.host && this.host.isDemo)){ juntar(antes); publicarNomes(); } }catch(e){}
+    return r;
+  };
+  /* a caixa mostra sempre a lista atual (nome completo), menos quando o professor está escrevendo nela */
+  let recuperou = false;
+  setInterval(() => {
+    try{
+      if(app.mode !== 'teacher') return;
+      if(!recuperou){ recuperou = true; juntar([]); }                 // ao abrir como professor: alunos conhecidos voltam para a lista
+      const ta = $('trNomes'); if(!ta || document.activeElement === ta) return;
+      const txt = (estado.cfg.nomes || []).map(r => reais()[r] || r).join('\n');
+      if(ta.value !== txt && (estado.cfg.nomes || []).length >= caixa().length) ta.value = txt;
+    }catch(e){}
+  }, 2000);
+})();
 
 return { CAT, POR_ID, LIMITE, dicaDe, fracEmPe, lacunas, G, C, REGRA, gerarQuestao, novoRegistro, iniciar, escolherFonte, registrar, resumo, estado, IMG, testarTrilha, alternativas };
 })();
