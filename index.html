@@ -18277,6 +18277,9 @@ if(typeof window !== 'undefined') (() => {
      questão que errou com a resposta certa, o erro que cometeu e a dica, e
      resolve uma parecida (números novos). A nota final = acertos da 1ª
      tentativa + metade do que recuperar na revisão (sem passar do valor).
+   · Quem faz: "Todos" ou "Escolher alunos" (ex.: recuperação do trimestre).
+     Só os escolhidos recebem a prova (inclusive se entrarem depois); os
+     outros continuam na trilha. Reabrir respeita a mesma escolha.
    Bloco novo: wrappers de app.onMessage, app.playerReceiveState,
    app.hostPlayerJoin e situacaoAluno + botão e telas próprias.
 ========================================================================= */
@@ -18427,6 +18430,9 @@ if(typeof window !== 'undefined') (() => {
   const alunosSala = () => (app.host && app.host.players || []).filter(p => !p.isBot);
   const chaveP = p => normNome(p.name);
   const totalQ = it => it.reduce((s, x) => s + x.q, 0);
+  const candidatos = () => { const v = new Set(), out = []; [...(estado.cfg.nomes || []), ...alunosSala().map(p => p.name)].forEach(n => { const k = normNome(n); if(k && !v.has(k)){ v.add(k); out.push(n); } }); return out.sort((a, b) => a.localeCompare(b, 'pt-BR')); };
+  const alvoDe = pv => pv && Array.isArray(pv.alvo) && pv.alvo.length ? new Set(pv.alvo) : null;     // null = todos
+  const nAlvo = R => R.quem === 'alguns' ? (R.alvo || []).length : alunosSala().length;
   const nomeRealDe = nome => ((estado.turma && estado.turma.reais) || {})[nome] || nome;
 
   /* modelos prontos: um toque monta a prova (o professor ainda pode mudar tudo) */
@@ -18470,7 +18476,12 @@ if(typeof window !== 'undefined') (() => {
     const anos = [...new Set(catalogo().map(d => d.ano))].sort((a, b) => a - b);
     const uns = [...new Set(catalogo().map(d => d.un))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const qtdDe = id => R.itens.filter(x => x.id === id).reduce((s, x) => s + x.q, 0);
-    const n = totalQ(R.itens), na = alunosSala().length;
+    const n = totalQ(R.itens), na = nAlvo(R);
+    const marcados = new Set(R.alvo || []);
+    const quemHTML = `<div class="pv-sec" style="margin:8px 0;padding:10px"><b>👥 Quem faz a prova</b>
+      <div class="pv-rapido" style="margin-top:6px"><button data-pv="quem" data-q="todos"${R.quem !== 'alguns' ? ' style="background:#7c3aed;color:#fff"' : ''}>Todos da sala</button><button data-pv="quem" data-q="alguns"${R.quem === 'alguns' ? ' style="background:#7c3aed;color:#fff"' : ''}>Escolher alunos (ex.: recuperação)</button></div>
+      ${R.quem === 'alguns' ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px;max-height:220px;overflow:auto">${candidatos().map(nm => `<label class="pv-chk" style="margin:0;font-size:14px"><input type="checkbox" data-pvalvo="${esc(normNome(nm))}"${marcados.has(normNome(nm)) ? ' checked' : ''}> ${esc(nomeRealDe(nm))}${alunosSala().some(p => normNome(p.name) === normNome(nm)) ? ' 🟢' : ''}</label>`).join('') || '<div class="pv-vazio">Nenhum aluno na turma ainda.</div>'}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">🟢 = está na sala agora. Quem não está recebe a prova quando entrar. Os outros alunos continuam na trilha.</div>` : ''}</div>`;
     const cat = `<div class="pv-sec"><h3>📚 Atividades</h3>
       <div class="pv-filtros">
         <input id="pvBusca" placeholder="🔎 Buscar (ex.: diagonal, fração, área)" value="${esc(f.busca)}">
@@ -18500,10 +18511,11 @@ if(typeof window !== 'undefined') (() => {
         <button data-pv="sobe" data-i="${i}" title="Subir">↑</button><button data-pv="desce" data-i="${i}" title="Descer">↓</button><button data-pv="tira" data-i="${i}" title="Tirar">✕</button></div>`; }).join('')
         : '<div class="pv-vazio">Toque em ＋ nas atividades ao lado para montar a prova.<br>Cada aluno recebe o mesmo tipo e nível de questão, com números diferentes.</div>'}
       ${R.itens.length ? `<div style="text-align:right;margin:4px 0 10px"><button data-pv="limpaP" style="width:auto;padding:6px 12px;font-size:13px">🗑 Limpar prova</button></div>` : ''}
-      ${P.conf ? `<div class="pv-conf">A prova vai começar agora para <b>${na} aluno${na === 1 ? '' : 's'}</b>.<br>Quem estiver jogando para e vai para a prova em tela cheia.
+      ${quemHTML}
+      ${P.conf ? `<div class="pv-conf">A prova vai começar agora para <b>${na} aluno${na === 1 ? '' : 's'}</b>${R.quem === 'alguns' ? ' escolhido' + (na === 1 ? '' : 's') : ''}.<br>${R.quem === 'alguns' ? 'Os outros continuam na trilha. ' : ''}Quem estiver jogando para e vai para a prova em tela cheia.
           <div class="bts"><button data-pv="confNao">Cancelar</button><button class="primary" data-pv="confSim">▶ Começar</button></div></div>`
-        : `<button class="pv-ini" data-pv="iniciar"${!n || !na || (P.atual && P.atual.ativa) ? ' disabled' : ''}>▶ Iniciar prova${na ? ` (${na} aluno${na === 1 ? '' : 's'} na sala)` : ''}</button>
-          ${!na && n ? '<div class="pv-vazio">Nenhum aluno na sala ainda.</div>' : ''}${P.atual && P.atual.ativa ? '<div class="pv-vazio">Já há uma prova em andamento. Encerre-a antes de iniciar outra.</div>' : ''}`}
+        : `<button class="pv-ini" data-pv="iniciar"${!n || !na || (P.atual && P.atual.ativa) ? ' disabled' : ''}>▶ Iniciar prova${na ? ` (${na} aluno${na === 1 ? '' : 's'}${R.quem === 'alguns' ? ' escolhido' + (na === 1 ? '' : 's') : ' na sala'})` : ''}</button>
+          ${!na && n ? `<div class="pv-vazio">${R.quem === 'alguns' ? 'Marque os alunos que vão fazer a prova.' : 'Nenhum aluno na sala ainda.'}</div>` : ''}${P.atual && P.atual.ativa ? '<div class="pv-vazio">Já há uma prova em andamento. Encerre-a antes de iniciar outra.</div>' : ''}`}
     </div>`;
     return `<div class="pv-cols">${cat}${prova}</div>`;
   }
@@ -18512,11 +18524,13 @@ if(typeof window !== 'undefined') (() => {
   function linhas(pv){
     const res = pv.res || {}, ks = new Set(Object.keys(res));
     const rows = [];
-    if(pv.ativa) alunosSala().forEach(p => { const k = chaveP(p); ks.delete(k); rows.push({ k, nome: p.name, r: res[k] || null }); });
+    const alvo = alvoDe(pv);
+    if(pv.ativa) alunosSala().forEach(p => { const k = chaveP(p); if(alvo && !alvo.has(k)) return; ks.delete(k); rows.push({ k, nome: p.name, r: res[k] || null }); });
+    if(alvo) alvo.forEach(k => { if(rows.some(x => x.k === k) || ks.has(k)) return; const nm = (estado.cfg.nomes || []).find(n => normNome(n) === k) || k; rows.push({ k, nome: nm, r: null, fora: true }); });
     ks.forEach(k => rows.push({ k, nome: res[k].nome, r: res[k] }));
     return rows.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   }
-  const situ = (pv, r) => !r ? (pv.ativa ? '⏳ recebendo…' : '— não fez') : r.st === 'entregue' ? (r.recolhida ? '⏹ recolhida ao encerrar' : r.emRev === true ? '📖 fazendo a revisão' : r.emRev === 'feita' ? '✅ entregue + revisão' : '✅ entregue') : r.st === 'fazendo' ? '✏️ fazendo' : r.st === 'lendo' ? '📄 começando' : (pv.ativa ? '⏳ recebendo…' : '— não entregou');
+  const situ = (pv, r, fora) => !r ? (fora ? (pv.ativa ? '💤 ainda não entrou na sala' : '— não fez') : pv.ativa ? '⏳ recebendo…' : '— não fez') : r.st === 'entregue' ? (r.recolhida ? '⏹ recolhida ao encerrar' : r.emRev === true ? '📖 fazendo a revisão' : r.emRev === 'feita' ? '✅ entregue + revisão' : '✅ entregue') : r.st === 'fazendo' ? '✏️ fazendo' : r.st === 'lendo' ? '📄 começando' : (pv.ativa ? '⏳ recebendo…' : '— não entregou');
   function resultadosHTML(){
     const hist = lsG(LS_HIST, []);
     const pv = P.atual && (!P.verPid || P.verPid === P.atual.pid) ? P.atual : (hist.find(x => x.pid === P.verPid) || P.atual || hist[0]);
@@ -18537,8 +18551,8 @@ if(typeof window !== 'undefined') (() => {
       ${P.confEnc ? `<div class="pv-conf">Encerrar a prova agora? Quem ainda não entregou terá a prova recolhida do jeito que está, e todos voltam ao jogo.
         <div class="bts"><button data-pv="encNao">Cancelar</button><button class="primary" data-pv="encSim">⏹ Encerrar</button></div></div>` : ''}
       <table class="pv-tab"><tr><th>Aluno</th><th>Turma</th><th>Respondidas</th><th>Saídas da tela cheia</th><th>Situação</th><th>Acertos (1ª)</th><th>Revisão</th><th title="respondeu assim que as alternativas liberaram e errou">⚡ Chutes</th><th>Nota</th><th></th></tr>
-      ${rows.map(({ k, nome, r }) => `<tr class="${r && r.saidas ? 'sai' : ''}"><td><b>${esc(r && r.nomeInf || nomeRealDe(nome))}</b></td><td>${esc(r && r.turmaInf || '')}</td>
-        <td class="n">${r ? (r.feitas || 0) : 0}/${tot}</td><td class="n s">${r ? (r.saidas || 0) + (r.semTela ? ' ⚠️ sem tela cheia' : '') : ''}</td><td>${situ(pv, r)}</td>
+      ${rows.map(({ k, nome, r, fora }) => `<tr class="${r && r.saidas ? 'sai' : ''}"><td><b>${esc(r && r.nomeInf || nomeRealDe(nome))}</b></td><td>${esc(r && r.turmaInf || '')}</td>
+        <td class="n">${r ? (r.feitas || 0) : 0}/${tot}</td><td class="n s">${r ? (r.saidas || 0) + (r.semTela ? ' ⚠️ sem tela cheia' : '') : ''}</td><td>${situ(pv, r, fora)}</td>
         <td class="n">${r && r.st === 'entregue' ? r.acertos : ''}</td><td class="n">${r && r.st === 'entregue' && r.revTot ? (r.emRev === 'feita' ? `+${r.rec || 0} de ${r.revTot}` : '…') : ''}</td>
         <td class="n" style="${r && r.rapidas >= 3 ? 'color:#f87171;font-weight:900' : ''}">${r && r.st === 'entregue' ? (r.rapidas || 0) : ''}</td><td class="n">${r && r.st === 'entregue' ? fmtNota(pontos(r, pv), tot, pv.valor) : ''}</td>
         <td>${r && r.det ? `<button data-pv="ver" data-k="${esc(k)}">${P.ver === k ? 'Fechar' : '👁 Respostas'}</button>` : ''}</td></tr>`).join('')}</table>
@@ -18574,6 +18588,7 @@ if(typeof window !== 'undefined') (() => {
       const t = e.target;
       if(t.dataset.pvf){ P.filtro[t.dataset.pvf] = t.value; desenhar(); }
       else if(t.id === 'pvEmb'){ P.rasc.emb = t.checked; salvarRasc(); }
+      else if(t.dataset && t.dataset.pvalvo !== undefined){ const k = t.dataset.pvalvo, A0 = new Set(P.rasc.alvo || []); if(t.checked) A0.add(k); else A0.delete(k); P.rasc.alvo = [...A0]; salvarRasc(); desenhar(); }
       else if(t.id === 'pvMeta'){ P.rasc.meta = +t.value; salvarRasc(); }
       else if(t.id === 'pvLer'){ P.rasc.leitura = t.checked; salvarRasc(); }
     });
@@ -18601,6 +18616,7 @@ if(typeof window !== 'undefined') (() => {
     if(a === 'limpaP'){ R.itens = []; mexeu(); return; }
     if(a === 'modelo'){ const M = MODELOS[b.dataset.m]; if(!M) return; R.itens = M.itens.filter(([id]) => POR_ID[id]).map(([id, nv, q]) => ({ id, n: nv, q })); if(!R.titulo) R.titulo = M.titulo; mexeu(); return; }
     if(a === 'iniciar'){ P.conf = true; desenhar(); return; }
+    if(a === 'quem'){ R.quem = b.dataset.q; if(R.quem === 'todos') R.alvo = []; mexeu(); return; }
     if(a === 'confNao'){ P.conf = false; desenhar(); return; }
     if(a === 'confSim'){ P.conf = false; iniciarProva(); P.aba = 'res'; desenhar(); return; }
     if(a === 'encerrar'){ P.confEnc = true; desenhar(); return; }
@@ -18619,15 +18635,17 @@ if(typeof window !== 'undefined') (() => {
     if(!lista.length) return;
     const turma = (estado.turma && estado.turma.nome) || '';
     const tit = (R.titulo || '').trim() || `Avaliação${turma ? ' — ' + turma : ''} — ${new Date().toLocaleDateString('pt-BR')}`;
-    P.atual = { pid: 'p' + Date.now().toString(36), titulo: tit, valor: R.valor || 10, emb: !!R.emb, lista, total: lista.length, turma, inicio: Date.now(), ativa: true, res: {}, enviado: {}, min: R.min || 0, fimEm: R.min ? Date.now() + R.min * 60000 : 0, meta: R.meta == null ? 60 : R.meta, leitura: R.leitura !== false, peso: 0.5 };
+    P.atual = { pid: 'p' + Date.now().toString(36), titulo: tit, valor: R.valor || 10, emb: !!R.emb, lista, total: lista.length, turma, inicio: Date.now(), ativa: true, res: {}, enviado: {}, min: R.min || 0, fimEm: R.min ? Date.now() + R.min * 60000 : 0, meta: R.meta == null ? 60 : R.meta, leitura: R.leitura !== false, peso: 0.5, alvo: R.quem === 'alguns' ? [...(R.alvo || [])] : null };
     P.verPid = P.atual.pid; P.ver = null;
+    R.quem = 'todos'; R.alvo = []; salvarRasc();                      // a próxima prova volta a ser para todos
     salvarHist();
     alunosSala().forEach(enviarProva);
-    try{ app.toast(`📝 Prova iniciada para ${alunosSala().length} aluno(s)`, 'info'); }catch(e){}
+    try{ app.toast(`📝 Prova iniciada para ${P.atual.alvo ? P.atual.alvo.length + ' aluno(s) escolhido(s)' : alunosSala().length + ' aluno(s)'}`, 'info'); }catch(e){}
   }
   function enviarProva(p){
     const pv = P.atual; if(!pv || !pv.ativa || !p || p.isBot) return;
-    const k = chaveP(p), r = pv.res[k];
+    const k = chaveP(p), r = pv.res[k], alvo = alvoDe(pv);
+    if(alvo && !alvo.has(k)) return;                                   // prova só para os escolhidos
     if(r && r.st === 'entregue') return;
     pv.enviado[p.id] = Date.now();
     try{ app.pub(`${BASE}/${app.room}/to/${p.id}`, { type: 'prova', pid: pv.pid, titulo: pv.titulo, valor: pv.valor, emb: pv.emb, lista: pv.lista, nomeReal: nomeRealDe(p.name), turma: pv.turma, resta: pv.fimEm ? Math.max(0, pv.fimEm - Date.now()) : 0, meta: pv.meta || 0, leitura: pv.leitura !== false }); }catch(e){}
@@ -18694,10 +18712,10 @@ if(typeof window !== 'undefined') (() => {
     const cab = ['Aluno', 'Turma', 'Acertos (1ª tentativa)', 'Recuperadas na revisão', 'Questões', 'Nota', 'Vale', 'Chutes prováveis (resposta imediata e errada)', 'Saídas da tela cheia', 'Tempo (min)', 'Situação'];
     for(let i = 1; i <= pv.total; i++) cab.push('Q' + i);
     const ls = [cab.map(c).join(';')];
-    linhas(pv).forEach(({ nome, r }) => {
+    linhas(pv).forEach(({ nome, r, fora }) => {
       const ent = r && r.st === 'entregue';
       const l = [r && r.nomeInf || nomeRealDe(nome), r && r.turmaInf || '', ent ? r.acertos : '', ent && r.revTot ? (r.rec || 0) + ' de ' + r.revTot : '', pv.total, ent ? fmtNota(pontos(r, pv), pv.total, pv.valor) : '', virg(pv.valor), ent ? (r.rapidas || 0) : '', r ? (r.saidas || 0) : '',
-        ent && r.ms ? virg(Math.round(r.ms / 6000) / 10) : '', situ(pv, r).replace(/^\S+\s/, '')];
+        ent && r.ms ? virg(Math.round(r.ms / 6000) / 10) : '', situ(pv, r, fora).replace(/^\S+\s/, '')];
       for(let i = 0; i < pv.total; i++){ const q = ent && r.det && r.det[i]; l.push(!q ? '' : q.esc == null ? 'em branco' : q.ok ? 'certa' : 'errada'); }
       ls.push(l.map(c).join(';'));
     });
