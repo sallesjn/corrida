@@ -18280,6 +18280,9 @@ if(typeof window !== 'undefined') (() => {
    · Quem faz: "Todos" ou "Escolher alunos" (ex.: recuperação do trimestre).
      Só os escolhidos recebem a prova (inclusive se entrarem depois); os
      outros continuam na trilha. Reabrir respeita a mesma escolha.
+   · A prova pertence à turma em que foi iniciada: ao abrir a sala de OUTRA
+     turma, a prova que ficou aberta é encerrada sozinha e não vai para os
+     alunos da outra turma.
    Bloco novo: wrappers de app.onMessage, app.playerReceiveState,
    app.hostPlayerJoin e situacaoAluno + botão e telas próprias.
 ========================================================================= */
@@ -18420,6 +18423,8 @@ if(typeof window !== 'undefined') (() => {
   ===================================================================== */
   const P = estado.prova = { rasc: lsG(LS_RASC, null) || { titulo: '', valor: 10, emb: true, itens: [] }, atual: null, filtro: { busca: '', ano: '', tema: '', un: '' }, aba: 'montar', conf: false, ver: null, ex: {} };
   (() => { const h = lsG(LS_HIST, []); if(h.length && h[0].ativa) P.atual = h[0]; })();     // a página recarregou com a prova rolando
+  const turmaChave = () => { const T = estado.turma || {}; return String(T.nuvemId || T.codigo || normNome(T.nome || '') || 'sem-turma'); };
+  const daTurma = pv => !!pv && pv.turmaKey === turmaChave();
   const salvarRasc = () => lsS(LS_RASC, P.rasc);
   const salvarHist = () => {
     if(!P.atual) return;
@@ -18525,7 +18530,7 @@ if(typeof window !== 'undefined') (() => {
     const res = pv.res || {}, ks = new Set(Object.keys(res));
     const rows = [];
     const alvo = alvoDe(pv);
-    if(pv.ativa) alunosSala().forEach(p => { const k = chaveP(p); if(alvo && !alvo.has(k)) return; ks.delete(k); rows.push({ k, nome: p.name, r: res[k] || null }); });
+    if(pv.ativa && daTurma(pv)) alunosSala().forEach(p => { const k = chaveP(p); if(alvo && !alvo.has(k)) return; ks.delete(k); rows.push({ k, nome: p.name, r: res[k] || null }); });
     if(alvo) alvo.forEach(k => { if(rows.some(x => x.k === k) || ks.has(k)) return; const nm = (estado.cfg.nomes || []).find(n => normNome(n) === k) || k; rows.push({ k, nome: nm, r: null, fora: true }); });
     ks.forEach(k => rows.push({ k, nome: res[k].nome, r: res[k] }));
     return rows.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -18635,7 +18640,7 @@ if(typeof window !== 'undefined') (() => {
     if(!lista.length) return;
     const turma = (estado.turma && estado.turma.nome) || '';
     const tit = (R.titulo || '').trim() || `Avaliação${turma ? ' — ' + turma : ''} — ${new Date().toLocaleDateString('pt-BR')}`;
-    P.atual = { pid: 'p' + Date.now().toString(36), titulo: tit, valor: R.valor || 10, emb: !!R.emb, lista, total: lista.length, turma, inicio: Date.now(), ativa: true, res: {}, enviado: {}, min: R.min || 0, fimEm: R.min ? Date.now() + R.min * 60000 : 0, meta: R.meta == null ? 60 : R.meta, leitura: R.leitura !== false, peso: 0.5, alvo: R.quem === 'alguns' ? [...(R.alvo || [])] : null };
+    P.atual = { pid: 'p' + Date.now().toString(36), titulo: tit, valor: R.valor || 10, emb: !!R.emb, lista, total: lista.length, turma, inicio: Date.now(), ativa: true, res: {}, enviado: {}, min: R.min || 0, fimEm: R.min ? Date.now() + R.min * 60000 : 0, meta: R.meta == null ? 60 : R.meta, leitura: R.leitura !== false, peso: 0.5, turmaKey: turmaChave(), alvo: R.quem === 'alguns' ? [...(R.alvo || [])] : null };
     P.verPid = P.atual.pid; P.ver = null;
     R.quem = 'todos'; R.alvo = []; salvarRasc();                      // a próxima prova volta a ser para todos
     salvarHist();
@@ -18643,7 +18648,7 @@ if(typeof window !== 'undefined') (() => {
     try{ app.toast(`📝 Prova iniciada para ${P.atual.alvo ? P.atual.alvo.length + ' aluno(s) escolhido(s)' : alunosSala().length + ' aluno(s)'}`, 'info'); }catch(e){}
   }
   function enviarProva(p){
-    const pv = P.atual; if(!pv || !pv.ativa || !p || p.isBot) return;
+    const pv = P.atual; if(!pv || !pv.ativa || !p || p.isBot || !daTurma(pv)) return;   // prova de outra turma não vai para esta sala
     const k = chaveP(p), r = pv.res[k], alvo = alvoDe(pv);
     if(alvo && !alvo.has(k)) return;                                   // prova só para os escolhidos
     if(r && r.st === 'entregue') return;
@@ -18653,6 +18658,8 @@ if(typeof window !== 'undefined') (() => {
   function reabrirProva(pid){
     if(P.atual && P.atual.ativa) return;
     const h = lsG(LS_HIST, []), pv = (P.atual && P.atual.pid === pid) ? P.atual : h.find(x => x.pid === pid); if(!pv) return;
+    if(pv.turmaKey && pv.turmaKey !== turmaChave()){ try{ app.toast('Essa prova é de outra turma. Abra a sala daquela turma para reabrir.', 'info'); }catch(e){} return; }
+    if(!pv.turmaKey) pv.turmaKey = turmaChave();
     P.atual = pv; pv.ativa = true; pv.reaberta = (pv.reaberta || 0) + 1; delete pv.fim; pv.enviado = {}; P.encAte = 0;
     pv.fimEm = pv.min ? Date.now() + pv.min * 60000 : 0;
     P.verPid = pv.pid; salvarHist();
@@ -18747,12 +18754,26 @@ if(typeof window !== 'undefined') (() => {
       const s = sit0.apply(this, arguments);
       try{
         const pv = P.atual, r = pv && pv.res[chaveP(p)];
-        if(pv && pv.ativa && r && (r.st !== 'entregue' || r.emRev === true)) return Object.assign({}, s, { st: 'ok', txt: `📝 na prova (${r.feitas || 0}/${pv.total})`, ordem: 3 });     // quem entregou já voltou para a trilha
+        if(pv && pv.ativa && daTurma(pv) && r && (r.st !== 'entregue' || r.emRev === true)) return Object.assign({}, s, { st: 'ok', txt: `📝 na prova (${r.feitas || 0}/${pv.total})`, ordem: 3 });     // quem entregou já voltou para a trilha
       }catch(e){}
       return s;
     };
   }catch(e){}
 
+  /* abriu a sala de outra turma: a prova que ficou aberta (de outra turma) é encerrada sozinha */
+  const crP = app.createRoom;
+  app.createRoom = function(){
+    const r = crP.apply(this, arguments);
+    try{
+      const pv = P.atual;
+      if(this.mode === 'teacher' && pv && pv.ativa && !daTurma(pv)){
+        pv.ativa = false; pv.fim = Date.now(); pv.encAuto = true; P.encAte = 0;
+        salvarHist(); P.atual = null; P.verPid = null;
+        try{ app.toast(`⏹ A prova "${esc(pv.titulo)}" era de outra turma e foi encerrada (fica em Provas anteriores).`, 'info'); }catch(e){}
+      }
+    }catch(e){}
+    return r;
+  };
   /* quem entra (ou volta) com a prova rolando recebe a prova */
   const join0 = app.hostPlayerJoin;
   app.hostPlayerJoin = function(msg){
