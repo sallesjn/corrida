@@ -18687,10 +18687,12 @@ if(typeof window !== 'undefined') (() => {
 
   function hostRecebe(msg){
     const pv = P.atual; if(!pv || msg.pid !== pv.pid) return;
-    const p = alunosSala().find(x => x.id === msg.id); if(!p) return;
-    const k = chaveP(p);
-    const r = pv.res[k] || (pv.res[k] = { nome: p.name, st: 'enviada', feitas: 0, saidas: 0 });
-    r.nome = p.name; r.idOi = msg.id;
+    const p = alunosSala().find(x => x.id === msg.id) || (msg.nome ? alunosSala().find(x => normNome(x.name) === normNome(msg.nome)) : null);
+    const k = p ? chaveP(p) : normNome(msg.nome || '');                 // aparelho trocou de id (reconectou): a entrega vale pelo nome
+    if(!k) return;
+    const nomeP = p ? p.name : String(msg.nome || '').slice(0, 40);
+    const r = pv.res[k] || (pv.res[k] = { nome: nomeP, st: 'enviada', feitas: 0, saidas: 0 });
+    r.nome = nomeP; r.idOi = msg.id;
     if(msg.nomeInf) r.nomeInf = String(msg.nomeInf).slice(0, 80);
     if(msg.turmaInf) r.turmaInf = String(msg.turmaInf).slice(0, 30);
     if(typeof msg.saidas === 'number') r.saidas = Math.max(r.saidas || 0, msg.saidas);
@@ -18700,15 +18702,15 @@ if(typeof window !== 'undefined') (() => {
     else if(msg.type === 'provaEntrega'){
       if(r.st !== 'entregue'){
         r.st = 'entregue'; r.feitas = msg.feitas || 0; r.acertos = msg.acertos || 0; r.det = Array.isArray(msg.det) ? msg.det.slice(0, 200) : []; r.ms = msg.ms || 0; r.fim = Date.now(); r.recolhida = !!msg.recolhida; r.rapidas = msg.rapidas || 0; r.emRev = !!msg.vaiRevisar; r.revTot = msg.vaiRevisar ? (msg.revTot || 0) : 0;
-        if(!r.recolhida) try{ app.toast(`✅ <b>${esc(r.nomeInf || p.name)}</b> entregou a prova`, 'info'); }catch(e){}
+        if(!r.recolhida) try{ app.toast(`✅ <b>${esc(r.nomeInf || nomeP)}</b> entregou a prova`, 'info'); }catch(e){}
       }
-      try{ app.pub(`${BASE}/${app.room}/to/${p.id}`, { type: 'provaOk', pid: pv.pid }); }catch(e){}
+      try{ app.pub(`${BASE}/${app.room}/to/${msg.id}`, { type: 'provaOk', pid: pv.pid }); }catch(e){}
     }
     else if(msg.type === 'provaRev'){
       if(r.st === 'entregue' && r.emRev !== 'feita'){ r.rec = Math.max(0, Math.min(msg.rec || 0, r.revTot || 99)); r.revDet = Array.isArray(msg.revDet) ? msg.revDet.slice(0, 200) : []; r.emRev = 'feita'; r.rapidas = Math.max(r.rapidas || 0, msg.rapidas || 0); }
-      try{ app.pub(`${BASE}/${app.room}/to/${p.id}`, { type: 'provaRevOk', pid: pv.pid }); }catch(e){}
+      try{ app.pub(`${BASE}/${app.room}/to/${msg.id}`, { type: 'provaRevOk', pid: pv.pid }); }catch(e){}
     }
-    p._visto = Date.now();
+    if(p) p._visto = Date.now();
     salvarHist();
   }
 
@@ -18796,7 +18798,7 @@ if(typeof window !== 'undefined') (() => {
   ===================================================================== */
   let A = null;          // prova do aluno
   const salvarA = () => { if(A) ssS(SS_ALUNO, A); };
-  const pubHost = (type, extra) => { try{ app.pub(`${BASE}/${app.room}/tohost`, Object.assign({ type, id: app.playerId, pid: A.pid, saidas: A.saidas, semTela: !!A.semTela, nomeInf: A.nomeInf || '', turmaInf: A.turmaInf || '', feitas: A.resp.filter(x => x != null).length }, extra || {})); }catch(e){} };
+  const pubHost = (type, extra) => { try{ app.pub(`${BASE}/${app.room}/tohost`, Object.assign({ type, id: app.playerId, nome: app.playerName || '', pid: A.pid, saidas: A.saidas, semTela: !!A.semTela, nomeInf: A.nomeInf || '', turmaInf: A.turmaInf || '', feitas: A.resp.filter(x => x != null).length }, extra || {})); }catch(e){} };
   const gerar = ([id, n]) => { const q = gerarQuestao(id, n); return { text: q.text, image: q.image || '', options: q.options.map(String), optImgs: q.optImgs || null, correct: q.correct, id, n, erros: q.erros || null, meta: q.meta || {} }; };
   const tLeitura = q => 3000 + ((q.text || '').length > 90 ? 2000 : 0) + (q.image ? 1000 : 0);     // tempo mínimo antes de liberar as alternativas
   const dicaQ = q => { try{ return dicaDe({ trilha: { id: q.id, nivel: q.n }, meta: q.meta || {} }); }catch(e){ return ''; } };
@@ -18833,6 +18835,7 @@ if(typeof window !== 'undefined') (() => {
       const salvo = ssG(SS_ALUNO);
       if(salvo && salvo.pid === msg.pid && salvo.room === app.room){
         A = salvo; A.ultEstado = null; pausarJogo();
+        A.lido = A.lido || []; A.tIni = A.tIni || []; A.rapidas = A.rapidas || 0; if(A.meta == null) A.meta = msg.meta || 0; if(A.leitura == null) A.leitura = msg.leitura !== false;
         if(A.entregue){ telaEntregue(); reenviarEntrega(); }
         else if(A.iniciou){ A.cur = A.cur || 0; telaQuestao(); saida('recarregou'); }
         else telaInicio();
@@ -18990,7 +18993,7 @@ if(typeof window !== 'undefined') (() => {
   function telaCheia(){
     const el = document.documentElement;
     if(!document.fullscreenEnabled || !el.requestFullscreen){ A.semTela = true; return Promise.resolve(false); }
-    return el.requestFullscreen().then(() => true).catch(() => { A.semTela = true; return false; });
+    return el.requestFullscreen().then(() => true).catch(() => false);   // recusou (ex.: Chromebook logo depois de sair da tela cheia): a tela pede para tocar de novo
   }
   function cliqueAluno(e){
     const b = e.target.closest('[data-pa]'); if(!b || !A) return;
@@ -19000,7 +19003,9 @@ if(typeof window !== 'undefined') (() => {
       if(nome.split(' ').filter(x => x.length >= 2).length < 2){ $('paErro').textContent = 'Escreva o seu nome e o sobrenome.'; return; }
       if(!turma){ $('paErro').textContent = 'Escreva a sua turma.'; return; }
       A.nomeInf = nome; A.turmaInf = turma;
-      telaCheia().then(() => { A.iniciou = true; A.ini = A.ini || Date.now(); A.cur = 0; salvarA(); telaQuestao(); pubHost('provaResp'); });
+      telaCheia().then(ok => {
+        if(!ok && document.fullscreenEnabled && !document.fullscreenElement){ const er = $('paErro'); if(er) er.textContent = 'A tela cheia não abriu. Toque no botão de novo.'; return; }
+        A.iniciou = true; A.ini = A.ini || Date.now(); A.cur = 0; salvarA(); telaQuestao(); pubHost('provaResp'); });
       return;
     }
     if(a === 'ir'){ A.cur = +b.dataset.k; salvarA(); telaQuestao(); return; }
@@ -19028,6 +19033,15 @@ if(typeof window !== 'undefined') (() => {
       if(A.fase === 'rev'){ telaRevisao(); saida('recarregou'); } else { A.fase = 'rev'; fimRevisao(); }
     }catch(e){}
   }, 3000);
+  /* vigia: durante a prova, se não estiver em tela cheia (e o aparelho suporta), mostra o aviso para voltar — sem trocar questão */
+  setInterval(() => {
+    try{
+      if(!A || !A.iniciou || (A.entregue && A.fase !== 'rev') || A.semTela || !document.fullscreenEnabled || document.fullscreenElement || $('pvBloq')) return;
+      const bq = document.createElement('div'); bq.id = 'pvBloq'; document.body.appendChild(bq);
+      bq.innerHTML = `<div class="bx"><h2>⚠️ A prova é em tela cheia</h2><p>Toque no botão para voltar à tela cheia e continuar.</p><button id="pvVolta">↩️ Voltar para a tela cheia</button></div>`;
+      $('pvVolta').onclick = () => telaCheia().then(() => { const x = $('pvBloq'); if(x && document.fullscreenElement) x.remove(); });
+    }catch(e){}
+  }, 1500);
   /* relógio da prova: mostra o tempo que falta e entrega sozinho quando acaba */
   setInterval(() => {
     if(!A || !A.fim || (A.entregue && A.fase !== 'rev')) return;
