@@ -18457,6 +18457,10 @@ if(typeof window !== 'undefined') (() => {
   #pvAluno .pa-rq .pa-ops button{cursor:default;font-size:clamp(16px,2vw,22px);min-height:54px}
   #pvAluno .pa-rq .pa-ops small{display:block;font-size:13px;font-weight:900}
   #pvAluno .pa-rq .pe-ok{color:#15803d}#pvAluno .pa-rq .pe-err{color:#b91c1c}
+  #pvAluno .pa-nav button.vazia{border:2px dashed #f59e0b;color:#fde68a}
+  #pvAluno .pa-falta{color:#fde68a;font-weight:900;font-size:16px;align-self:center}
+  #pvAluno .pa-conf .brs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+  #pvAluno .pa-conf .brs button{width:46px;height:42px;padding:0;font-size:17px;font-weight:900;border-radius:10px;background:#1e293b;color:#fde68a;border:2px dashed #f59e0b;cursor:pointer}
   #pvBloq{position:fixed;inset:0;z-index:9100;background:#7f1d1d;color:#fff;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center}
   #pvBloq .bx{max-width:560px}
   #pvBloq h2{font-size:28px;margin:0 0 10px}
@@ -19011,12 +19015,13 @@ if(typeof window !== 'undefined') (() => {
   function telaQuestao(){
     const i = A.cur, q = A.qs[i], n = A.qs.length, r = A.resp[i];
     casca(`<div class="pa-topo"><div class="tt">📝 ${esc(A.titulo)}${A.fim ? ' <span id="paRel" style="margin-left:10px;color:#fde68a"></span>' : ''}</div>
-      <div class="pa-nav">${A.qs.map((_, k) => `<button data-pa="ir" data-k="${k}" class="${k === i ? 'atual' : A.resp[k] != null ? 'feita' : ''}">${k + 1}</button>`).join('')}</div></div>
+      <div class="pa-nav">${A.qs.map((_, k) => `<button data-pa="ir" data-k="${k}" class="${k === i ? 'atual' : A.resp[k] != null ? 'feita' : (A.visto || []).includes(k) ? 'vazia' : ''}">${k + 1}</button>`).join('')}</div></div>
       <div class="pa-corpo"><div class="pa-card"><div class="pa-n">Questão ${i + 1} de ${n}</div>
         <div class="pa-q">${q.image ? `<div class="fig"><img alt="" src="${q.image}"></div>` : ''}<div class="lado"><div class="pa-enun">${txtHTML(q.text)}</div>
           ${leituraHTML(i)}<div class="pa-ops">${q.options.map((o, k) => `<button data-pa="resp" data-k="${k}" class="${r === k ? 'esc' : ''}"${A.leitura && !A.lido[i] ? ' disabled' : ''}>${optHTML(q, k)}</button>`).join('')}</div></div></div></div></div>
       <div class="pa-rod"><button data-pa="ant"${i === 0 ? ' disabled style="opacity:.4"' : ''}>◀ Anterior</button>
-        ${i < n - 1 ? '<button data-pa="prox" class="primary">Próxima ▶</button>' : '<button data-pa="entregar" class="ent">✅ Entregar prova</button>'}</div>`);
+        ${i < n - 1 ? '<button data-pa="prox" class="primary">Próxima ▶</button>' : `${brancos().length ? `<span class="pa-falta">⚠️ Em branco: ${brancos().map(k => k + 1).join(', ')}</span>` : ''}<button data-pa="entregar" class="ent">✅ Entregar prova</button>`}</div>`);
+    if(!(A.visto || (A.visto = [])).includes(i)) A.visto.push(i);
     iniciarLeitura(i, q);
   }
   /* tempo mínimo de leitura: as alternativas liberam depois de alguns segundos (só na primeira vez que a questão aparece) */
@@ -19156,11 +19161,15 @@ if(typeof window !== 'undefined') (() => {
     const manda = () => { if(!A || A.tent !== t || (A.refOk || 0) >= t){ clearInterval(id); return; } pubHost('provaRefaz', { tent: t, acertos: A.acertos, det: A.det, ms: A.ms, recolhida: !!A.recolhida, rapidas: A.rapidas || 0 }); };
     manda(); id = setInterval(manda, 3000);
   }
+  const brancos = () => A.resp.map((x, k) => x == null ? k : -1).filter(k => k >= 0);
   function confirmaEntrega(){
-    const falta = A.resp.filter(x => x == null).length;
+    const bl = brancos(), falta = bl.length;
     const o = $('pvAluno'); if(!o) return;
     const d = document.createElement('div'); d.className = 'pa-conf';
-    d.innerHTML = `<div class="bx">${falta ? `Você deixou <b>${falta}</b> ${falta === 1 ? 'questão' : 'questões'} sem resposta.<br>Quer entregar assim mesmo?` : 'Entregar a prova agora?<br>Depois de entregar, não dá para mudar as respostas.'}
+    d.innerHTML = falta ? `<div class="bx" style="border-color:#f59e0b">⚠️ Você deixou <b>${falta}</b> ${falta === 1 ? 'questão' : 'questões'} <b>em branco</b>:<div class="brs">${bl.map(k => `<button data-pa="irBranco" data-k="${k}">${k + 1}</button>`).join('')}</div>
+        <div style="font-size:15px;margin-top:8px;color:#cbd5e1">Questão em branco conta como errada. Toque no número para responder.</div>
+        <div class="bts"><button class="primary" data-pa="irBranco" data-k="${bl[0]}" style="flex:2">✏️ Responder ${falta === 1 ? 'a que falta' : 'as que faltam'}</button><button data-pa="simEnt" style="flex:1;font-size:14px">Entregar assim mesmo</button></div></div>`
+      : `<div class="bx">Entregar a prova agora?<br>Depois de entregar, não dá para mudar as respostas.
       <div class="bts"><button data-pa="naoEnt">◀ Voltar</button><button class="primary" data-pa="simEnt" style="background:#16a34a;border-color:#86efac">✅ Entregar</button></div></div>`;
     o.appendChild(d);
   }
@@ -19229,6 +19238,7 @@ if(typeof window !== 'undefined') (() => {
     if(a === 'revProx'){ A.revIdx++; A.revEtapa = 'ver'; salvarA(); telaRevisao(); return; }
     if(a === 'entregar'){ confirmaEntrega(); return; }
     if(a === 'revComeca'){ A.revEtapa = 'ver'; salvarA(); telaRevisao(); return; }
+    if(a === 'irBranco'){ A.cur = +b.dataset.k; salvarA(); telaQuestao(); return; }
     if(a === 'naoEnt'){ const d = document.querySelector('#pvAluno .pa-conf'); if(d) d.remove(); return; }
     if(a === 'simEnt'){ entregar(false); return; }
     if(a === 'verResp'){ telaRespostas(); return; }
@@ -19280,7 +19290,7 @@ if(typeof window !== 'undefined') (() => {
     if(A.semTela && motivo !== 'recarregou' && !document.fullscreenEnabled) return;
     let bq = $('pvBloq');
     if(!bq){ bq = document.createElement('div'); bq.id = 'pvBloq'; document.body.appendChild(bq); }
-    bq.innerHTML = `<div class="bx"><h2>⚠️ Você saiu da tela cheia</h2><p>${naRev ? 'A questão foi trocada' : `A questão ${i + 1} foi trocada por outra`} e o professor foi avisado.<br>Volte para a tela cheia para continuar a prova.</p><button id="pvVolta">↩️ Voltar para a tela cheia</button></div>`;
+    bq.innerHTML = `<div class="bx"><h2>⚠️ Você saiu da tela cheia</h2><p>${naRev ? 'A questão foi trocada e o professor foi avisado.' : `A questão ${i + 1} foi trocada por outra e ficou <b>em branco</b>: responda de novo.<br>O professor foi avisado.`}<br>Volte para a tela cheia para continuar a prova.</p><button id="pvVolta">↩️ Voltar para a tela cheia</button></div>`;
     $('pvVolta').onclick = () => telaCheia().then(() => { const x = $('pvBloq'); if(x) x.remove(); });
   }
   document.addEventListener('fullscreenchange', () => {
@@ -19816,5 +19826,7 @@ return { CAT, POR_ID, LIMITE, dicaDe, fracEmPe, lacunas, G, C, REGRA, gerarQuest
 })();
 
 </script>
+<div id="verRodape" translate="no" style="position:fixed;left:0;right:0;bottom:4px;text-align:center;font-size:11px;font-weight:700;color:#94a3b8;opacity:.75;pointer-events:none;z-index:5">Versão de 04/12/2026 07:27</div>
+<script>setInterval(function(){var e=document.getElementById('verRodape');if(!e)return;function v(id){var x=document.getElementById(id);return x&&!x.classList.contains('hidden');}e.style.display=(v('playerPlay')||v('hostGame')||document.getElementById('pvAluno')||document.getElementById('pvProj'))?'none':'';},1000);</script>
 </body>
 </html>
